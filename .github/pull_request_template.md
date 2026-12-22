@@ -17,6 +17,6 @@
 
 ## Checklist
 
-- [ ] `submit check submit.sdk` passes (open failures written above)
-- [ ] `DEVELOPMENT.md` entry on top
+- [ ] Tests of the changed parts pass (open failures written above)
+- [ ] Entry in `submitcms/gecmis/submit.sdk/YYYY-MM.md`
 - [ ] No static text; tr, en, de updated
