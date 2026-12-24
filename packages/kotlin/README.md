@@ -95,11 +95,13 @@ sdk.setGuestId(guestId)                                        // isteğe bağl�
 
 val info = sdk.delivery.meetInfo()                             // available, locale, greeting, questions
 val answer = sdk.delivery.meetAsk("Fiyatlar nedir?")
-val audio: ByteArray = sdk.delivery.meetAnswerAudio(answerId, audioUrl)  // ham bayt; audioUrl = audio.url
+// Cevapta `audio` null değilse: audioUrl = audio.url
+val audio: ByteArray = sdk.delivery.meetAnswerAudio(answerId, audioUrl)  // ham bayt (audio.mime)
 
 val call = sdk.delivery.meetStartCall()                        // id, key, status, ring_timeout, ice_servers
-sdk.delivery.meetSignal(id, key, "offer", mapOf("type" to "offer", "sdp" to sdp))
 val state = sdk.delivery.meetCall(id, key, after)              // status, reason, signals
+// Sinyal ancak masa aramayı açınca (status "accepted") gönderilir; çalarken 409 MEET_CALL_STATE döner.
+sdk.delivery.meetSignal(id, key, "offer", mapOf("type" to "offer", "sdp" to sdp))
 sdk.delivery.meetHangup(id, key)
 ```
 

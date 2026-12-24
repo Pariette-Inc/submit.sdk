@@ -109,11 +109,14 @@ $sdk->setGuestId($guestId);                                   // isteğe bağlı
 $info = $sdk->delivery->meetInfo();                           // available, locale, greeting, questions
 $answer = $sdk->delivery->meetAsk('Fiyatlar nedir?');
 $audio = $answer['data']['audio'];                            // ses hazır değilse null
-$bytes = $sdk->delivery->meetAnswerAudio($answer['data']['id'], $audio['url']);   // ham bayt ($audio['mime'])
+if ($audio !== null) {
+    $bytes = $sdk->delivery->meetAnswerAudio($answer['data']['id'], $audio['url']);   // ham bayt ($audio['mime'])
+}
 
 $call = $sdk->delivery->meetStartCall()['data'];              // id, key, status, ring_timeout, ice_servers
-$sdk->delivery->meetSignal($call['id'], $call['key'], 'offer', ['type' => 'offer', 'sdp' => $sdp]);
 $state = $sdk->delivery->meetCall($call['id'], $call['key'], $after);   // status, reason, signals
+// Sinyal ancak masa aramayı açınca (status "accepted") gönderilir; çalarken 409 MEET_CALL_STATE döner.
+$sdk->delivery->meetSignal($call['id'], $call['key'], 'offer', ['type' => 'offer', 'sdp' => $sdp]);
 $sdk->delivery->meetHangup($call['id'], $call['key']);
 ```
 

@@ -104,12 +104,14 @@ if (answer.audio) {
 }
 
 const { data: call } = await sdk.delivery.meet.startCall()       // { id, key, status, ring_timeout, ice_servers }
-await sdk.delivery.meet.signal(call.id, call.key, 'offer', { type: 'offer', sdp })
 
 let after = 0
 const { data } = await sdk.delivery.meet.call(call.id, call.key, { after })   // 1-2 saniyede bir
 for (const signal of data.signals) after = signal.id             // { id, type, data }
 // data.status: 'ringing' | 'accepted' | 'live' | 'ended'; bittiyse data.reason
+
+// Sinyal ancak masa aramayı açınca (status 'accepted') gönderilir; çalarken 409 MEET_CALL_STATE döner.
+await sdk.delivery.meet.signal(call.id, call.key, 'offer', { type: 'offer', sdp })
 
 await sdk.delivery.meet.hangup(call.id, call.key)
 ```
