@@ -2,12 +2,12 @@
  "$comment": "submit.api'nin gerçek rota tablosundan üretildi (php artisan route:list). Elle düzenlemeyin — `pnpm spec:generate` ile yenileyin.",
  "source": {
   "repo": "submit.api",
-  "branch": "test",
-  "commit": "f53a95c"
+  "branch": "feat/meet-calendar",
+  "commit": "458ffd1"
  },
  "counts": {
-  "total": 543,
-  "live": 343,
+  "total": 555,
+  "live": 355,
   "retired": 200
  },
  "authLegend": {
@@ -2223,6 +2223,106 @@
    "method": "POST",
    "path": "/api/meet/answers/{id}/speech",
    "controller": "Meet\\MeetAnswerController@speech",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/bookings",
+   "controller": "Meet\\MeetBookingController@index",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/bookings/{id}/cancel",
+   "controller": "Meet\\MeetBookingController@cancel",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/calendar",
+   "controller": "Meet\\MeetCalendarController@show",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/meet/calendar",
+   "controller": "Meet\\MeetCalendarController@update",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/meet/calendar/google",
+   "controller": "Meet\\MeetCalendarController@disconnect",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calendar/google",
+   "controller": "Meet\\MeetCalendarController@connect",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/calendar/google/callback",
+   "controller": "Meet\\MeetCalendarController@callback",
+   "auth": [],
+   "moduleGate": null,
+   "throttle": "meet-oauth",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calendar/google/exchange",
+   "controller": "Meet\\MeetCalendarController@exchange",
    "auth": [
     "envToken",
     "jwt",
@@ -4596,6 +4696,39 @@
   },
   {
    "method": "POST",
+   "path": "/api/public/meet/bookings",
+   "controller": "Meet\\PublicMeetBookingController@store",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-book",
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/meet/bookings/{id}",
+   "controller": "Meet\\PublicMeetBookingController@show",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-booking",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/public/meet/bookings/{id}/cancel",
+   "controller": "Meet\\PublicMeetBookingController@cancel",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-booking",
+   "status": "live"
+  },
+  {
+   "method": "POST",
    "path": "/api/public/meet/calls",
    "controller": "Meet\\PublicMeetController@call",
    "auth": [
@@ -4636,6 +4769,17 @@
    ],
    "moduleGate": "meet",
    "throttle": "meet-signal",
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/meet/slots",
+   "controller": "Meet\\PublicMeetBookingController@slots",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-slots",
    "status": "live"
   },
   {

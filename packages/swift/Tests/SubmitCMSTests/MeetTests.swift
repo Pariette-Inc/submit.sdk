@@ -270,4 +270,123 @@ final class MeetTests: XCTestCase {
             try json(seen[11].body),
             ["locale": "tr", "answers": [["slug": "merhaba", "kind": "greeting", "text": "Merhaba"]]])
     }
+
+    // MARK: - Takvimden randevu
+
+    private let bookingId = "7a2d2d0f-0000-4000-8000-000000000002"
+    private let bookingKey = "test-booking-key"
+
+    func testBookingCallsCarryKeyOnlyWhereNeeded() async throws {
+        StubProtocol.reset(replies: [
+            "/api/public/meet/slots": .init(
+                body: Data(
+                    #"{"status":true,"data":{"timezone":"Europe/Istanbul","duration":30,"from":"2026-12-28","to":"2027-01-03","slots":["2026-12-28T06:00:00Z"]}}"#
+                        .utf8)),
+            "/api/public/meet/bookings": .init(
+                status: 201,
+                body: Data(
+                    #"{"status":true,"data":{"id":"\#(bookingId)","key":"\#(bookingKey)","start":"2026-12-28T06:00:00Z","end":"2026-12-28T06:30:00Z","status":"confirmed","join_url":null}}"#
+                        .utf8)),
+        ])
+        let sdk = makeSDK()
+        await sdk.setGuestId("guest-1")
+
+        let free = try await sdk.delivery.meetSlots(from: "2026-12-28", to: "2027-01-03")
+        _ = try await sdk.delivery.meetSlots()
+        let start = try XCTUnwrap(free.data?["slots"]?[0]?.stringValue)
+        let booking = try await sdk.delivery.meetBook(["start": start, "name": "Deniz Kaya", "email": "deniz@example.com"])
+        let id = try XCTUnwrap(booking.data?["id"]?.stringValue)
+        let key = try XCTUnwrap(booking.data?["key"]?.stringValue)
+        _ = try await sdk.delivery.meetBooking(id, key: key)
+        try await sdk.delivery.meetCancelBooking(id, key: key)
+
+        let seen = StubProtocol.seen
+        XCTAssertEqual(
+            seen.map { "\($0.method) \($0.path)" },
+            [
+                "GET /api/public/meet/slots",
+                "GET /api/public/meet/slots",
+                "POST /api/public/meet/bookings",
+                "GET /api/public/meet/bookings/\(bookingId)",
+                "POST /api/public/meet/bookings/\(bookingId)/cancel",
+            ])
+
+        XCTAssertEqual(
+            Set((seen[0].query ?? "").split(separator: "&").map(String.init)), ["from=2026-12-28", "to=2027-01-03"])
+        XCTAssertNil(seen[1].query)
+        XCTAssertEqual(seen[2].headers["X-Guest-Id"], "guest-1")
+        XCTAssertEqual(seen[2].headers["Locale"], "tr")
+        XCTAssertEqual(
+            try json(seen[2].body),
+            ["start": "2026-12-28T06:00:00Z", "name": "Deniz Kaya", "email": "deniz@example.com"])
+
+        // Anahtar yalnız randevunun kendi çağrılarında gider.
+        XCTAssertNil(seen[0].headers[MeetModule.keyHeader])
+        XCTAssertNil(seen[2].headers[MeetModule.keyHeader])
+        XCTAssertEqual(seen[3].headers["X-Meet-Key"], bookingKey)
+        XCTAssertEqual(seen[4].headers["X-Meet-Key"], bookingKey)
+    }
+
+    func testBookingRefusalSurfacesMachineCode() async throws {
+        StubProtocol.reset(replies: [
+            "/api/public/meet/bookings": refusal(409, "MEET_SLOT_TAKEN"),
+            "/api/meet/bookings/\(bookingId)/cancel": refusal(409, "MEET_BOOKING_STATE"),
+        ])
+        let sdk = makeSDK()
+
+        do {
+            _ = try await sdk.delivery.meetBook(["start": "2026-12-28T06:00:00Z", "name": "Deniz", "email": "deniz@example.com"])
+            XCTFail("ret bekleniyordu")
+        } catch SubmitError.api(let status, let code, _) {
+            XCTAssertEqual(status, 409)
+            XCTAssertEqual(code, "MEET_SLOT_TAKEN")
+        }
+
+        do {
+            try await sdk.meet.cancelBooking(bookingId)
+            XCTFail("ret bekleniyordu")
+        } catch SubmitError.api(let status, let code, _) {
+            XCTAssertEqual(status, 409)
+            XCTAssertEqual(code, "MEET_BOOKING_STATE")
+        }
+    }
+
+    func testCalendarCallsUseSessionAndRightVerbs() async throws {
+        StubProtocol.reset(replies: [
+            "/api/meet/bookings": .init(
+                body: Data(#"{"status":true,"data":[],"meta":{"current_page":1,"last_page":1,"per_page":50,"total":0}}"#.utf8))
+        ])
+        let sdk = makeSDK()
+        await sdk.setAuthToken("jwt")
+
+        _ = try await sdk.meet.calendar()
+        try await sdk.meet.updateCalendar(["duration": 45, "hours": ["mon": [["09:00", "12:00"]]]])
+        _ = try await sdk.meet.connectGoogle(returnUrl: "https://panel.test/Console/Meet?tab=calendar")
+        _ = try await sdk.meet.connectGoogle()
+        try await sdk.meet.exchangeGoogle(code: "google-code", state: "opaque-state")
+        try await sdk.meet.disconnectGoogle()
+        let bookings = try await sdk.meet.bookings(params: ["status": "confirmed"])
+        try await sdk.meet.cancelBooking(bookingId)
+
+        let seen = StubProtocol.seen
+        XCTAssertEqual(
+            seen.map { "\($0.method) \($0.path)" },
+            [
+                "GET /api/meet/calendar",
+                "PUT /api/meet/calendar",
+                "POST /api/meet/calendar/google",
+                "POST /api/meet/calendar/google",
+                "POST /api/meet/calendar/google/exchange",
+                "DELETE /api/meet/calendar/google",
+                "GET /api/meet/bookings",
+                "POST /api/meet/bookings/\(bookingId)/cancel",
+            ])
+        XCTAssertTrue(seen.allSatisfy { $0.headers["Authorization"] == "Bearer jwt" })
+        XCTAssertTrue(seen.allSatisfy { $0.headers[MeetModule.keyHeader] == nil })
+        XCTAssertEqual(try json(seen[1].body), ["duration": 45, "hours": ["mon": [["09:00", "12:00"]]]])
+        XCTAssertEqual(try json(seen[2].body), ["return_url": "https://panel.test/Console/Meet?tab=calendar"])
+        XCTAssertEqual(try json(seen[4].body), ["code": "google-code", "state": "opaque-state"])
+        XCTAssertEqual(seen[6].query, "status=confirmed")
+        XCTAssertEqual(bookings.meta?.total, 0)
+    }
 }

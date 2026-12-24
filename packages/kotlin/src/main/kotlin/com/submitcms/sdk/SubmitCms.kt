@@ -58,7 +58,7 @@ import com.submitcms.sdk.modules.Tracking
  * | Müşteri kendi sitesini yönetiyor | `platform` | token + oturum + üyelik |
  * | Bayi paneli | `partner` | partner oturumu |
  * | Canlı görüşme masası | `meet` | token + oturum + `meet` modülü |
- * | Uygulamada soru sorma / arama | `delivery` | site token'ı |
+ * | Uygulamada soru sorma / arama / randevu | `delivery` | site token'ı |
  */
 class SubmitCms(val client: SubmitClient) {
 

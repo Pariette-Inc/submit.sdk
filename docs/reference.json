@@ -2,13 +2,13 @@
  "$comment": "SDK kaynağından üretildi (scripts/generate-reference.mjs). Elle düzenlemeyin — kaynak değişince yeniden üretin.",
  "source": {
   "repo": "submit.api",
-  "branch": "test",
-  "commit": "f53a95c"
+  "branch": "feat/meet-calendar",
+  "commit": "458ffd1"
  },
  "counts": {
   "modules": 24,
-  "methods": 254,
-  "liveEndpoints": 343
+  "methods": 265,
+  "liveEndpoints": 355
  },
  "packages": {
   "js": {
@@ -2984,7 +2984,7 @@
      "moduleGate": "meet",
      "throttle": "meet-read",
      "status": "live",
-     "summary": "Açılış: masa müsait mi, karşılama cevabı ve hazır sorular.",
+     "summary": "Açılış: masa müsait mi, karşılama cevabı, hazır sorular ve randevu özeti (`booking`).",
      "body": "",
      "example": "",
      "names": {
@@ -3216,6 +3216,142 @@
      }
     },
     {
+     "name": "meet.slots",
+     "group": "meet",
+     "params": [
+      {
+       "name": "params",
+       "type": "MeetSlotsParams",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetSlots>>",
+     "method": "GET",
+     "path": "/api/public/meet/slots",
+     "specPath": "/api/public/meet/slots",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-slots",
+     "status": "live",
+     "summary": "Boş randevu saatleri (UTC, artan sırada). `from` ve `to` site sahibinin saat dilimindeki günlerdir (`YYYY-MM-DD`); tek istekte en çok 31 gün. Verilmezse alınabilen en erken günden başlar. Yanıttaki `from` ve `to` gerçekten taranan aralıktır; pencere boşsa ikisi de `null`, `slots` boştur.",
+     "body": "Randevu kapalıysa (takvim bağlı değil ya da saat tanımlı değil) ya da\nGoogle'a ulaşılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`: doğrulanmamış\nsaat sunulmaz. Önce `info().booking.enabled` değerine bakın. Dakikada en\nçok 60 sorgu.",
+     "example": "const { data } = await sdk.delivery.meet.slots({ from: '2026-12-28', to: '2027-01-03' })\n  // data.slots → ['2026-12-28T06:00:00Z', …]; ziyaretçiye kendi saat diliminde gösterin",
+     "names": {
+      "js": "meet.slots",
+      "php": "meetSlots",
+      "swift": "meetSlots",
+      "kotlin": "meetSlots"
+     }
+    },
+    {
+     "name": "meet.book",
+     "group": "meet",
+     "params": [
+      {
+       "name": "input",
+       "type": "MeetBookingInput",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetBookingCreated>>",
+     "method": "POST",
+     "path": "/api/public/meet/bookings",
+     "specPath": "/api/public/meet/bookings",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-book",
+     "status": "live",
+     "summary": "Seçilen saate randevu alır. Randevu site sahibinin takvimine yazılır; daveti ziyaretçinin e-postasına Google gönderir. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key` bir daha gösterilmez.",
+     "body": "Saat artık boş değilse (ya da hiç sunulmadıysa) 409 `MEET_SLOT_TAKEN`:\n`slots()` ile listeyi tazeleyin. Takvime yazılamadıysa 503\n`MEET_BOOKING_UNAVAILABLE`. 10 dakikada en çok 5, günde en çok 20 randevu.",
+     "example": "const { data: booking } = await sdk.delivery.meet.book({\n    start: '2026-12-28T06:00:00Z',\n    name: 'Deniz Kaya',\n    email: 'deniz@example.com',\n    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,\n  })\n  // booking.id, booking.key → saklayın; booking.join_url → katılma adresi",
+     "names": {
+      "js": "meet.book",
+      "php": "meetBook",
+      "swift": "meetBook",
+      "kotlin": "meetBook"
+     }
+    },
+    {
+     "name": "meet.booking",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "key",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetBookingState>>",
+     "method": "GET",
+     "path": "/api/public/meet/bookings/${encodeURIComponent(id)}",
+     "specPath": "/api/public/meet/bookings/{id}",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-booking",
+     "status": "live",
+     "summary": "Randevunun durumu. Anahtar yanlışsa 404 `MEET_NOT_FOUND`.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.booking",
+      "php": "meetBooking",
+      "swift": "meetBooking",
+      "kotlin": "meetBooking"
+     }
+    },
+    {
+     "name": "meet.cancelBooking",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "key",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetBookingState>>",
+     "method": "POST",
+     "path": "/api/public/meet/bookings/${encodeURIComponent(id)}/cancel",
+     "specPath": "/api/public/meet/bookings/{id}/cancel",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-booking",
+     "status": "live",
+     "summary": "Ziyaretçi randevuyu iptal eder; takvimdeki etkinlik silinir. Zaten iptalse aynı durum döner. Google etkinliği silemezse 503 `MEET_BOOKING_UNAVAILABLE` ve randevu onaylı kalır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.cancelBooking",
+      "php": "meetCancelBooking",
+      "swift": "meetCancelBooking",
+      "kotlin": "meetCancelBooking"
+     }
+    },
+    {
      "name": "manifest",
      "group": null,
      "params": [],
@@ -3403,8 +3539,8 @@
   {
    "class": "MeetModule",
    "file": "meet.ts",
-   "summary": "Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar ve cevaplar.",
-   "body": "**Oturum ister**; kullanıcı sitenin üyesi ve `meet` modülü açık olmalıdır.\nZiyaretçi tarafı oturumsuzdur ve `sdk.delivery.meet` altındadır.\n\nMasa bir sandalyedir: aynı anda bir kişi oturur ve aramayı yalnız o açar.\nWebsocket yoktur; masadaki kişi `desk()` çağrısını kısa aralıklarla\nyineler (1-2 saniye). İstek kesilirse masa kendiliğinden boşalır ve site\n\"müsait değil\" görünür. Ses ve görüntü API'den geçmez; `signal()` yalnız\nWebRTC sinyalini (teklif, cevap, ICE adayı) taşır.\n\nRetler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.",
+   "summary": "Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar, cevaplar ve takvimden randevu ayarları.",
+   "body": "**Oturum ister**; kullanıcı sitenin üyesi ve `meet` modülü açık olmalıdır.\nZiyaretçi tarafı oturumsuzdur ve `sdk.delivery.meet` altındadır.\n\nMasa bir sandalyedir: aynı anda bir kişi oturur ve aramayı yalnız o açar.\nWebsocket yoktur; masadaki kişi `desk()` çağrısını kısa aralıklarla\nyineler (1-2 saniye). İstek kesilirse masa kendiliğinden boşalır ve site\n\"müsait değil\" görünür. Ses ve görüntü API'den geçmez; `signal()` yalnız\nWebRTC sinyalini (teklif, cevap, ICE adayı) taşır.\n\nTakvimden randevu: ziyaretçi sitede gün ve saat seçer, randevu site sahibinin\nGoogle takvimine yazılır ve daveti Google gönderir. Ayarlar `calendar()` /\n`updateCalendar()`, Google bağlantısı `connectGoogle()` → `exchangeGoogle()`,\nalınan randevular `bookings()` iledir.\n\nRetler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.",
    "example": "await sdk.meet.sit()\n\n  let after = 0\n  const { data } = await sdk.meet.desk({ after })\n  if (data.call?.status === 'ringing') {\n    const accepted = await sdk.meet.accept(data.call.id)\n    // accepted.data.ice_servers → RTCPeerConnection\n  }\n  for (const signal of data.call?.signals ?? []) after = signal.id",
    "methods": [
     {
@@ -3838,6 +3974,229 @@
       "php": "speech",
       "swift": "speech",
       "kotlin": "speech"
+     }
+    },
+    {
+     "name": "calendar",
+     "group": null,
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetCalendar>>",
+     "method": "GET",
+     "path": "/api/meet/calendar",
+     "specPath": "/api/meet/calendar",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Takvim bağlantısı ve randevu ayarları. Hiç kaydedilmemişse başlangıç değerleri ve boş hafta döner; randevu o hâlde kapalıdır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "calendar",
+      "php": "calendar",
+      "swift": "calendar",
+      "kotlin": "calendar"
+     }
+    },
+    {
+     "name": "updateCalendar",
+     "group": null,
+     "params": [
+      {
+       "name": "settings",
+       "type": "MeetCalendarInput",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCalendar>>",
+     "method": "PUT",
+     "path": "/api/meet/calendar",
+     "specPath": "/api/meet/calendar",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Randevu ayarlarını kaydeder. Gönderilmeyen alan olduğu gibi kalır; `hours` gönderilirse haftanın tamamı onunla değişir.",
+     "body": "Saat kuralları: günler `mon`…`sun`; aralık `['HH:MM', 'HH:MM']`, bitiş\nbaşlangıçtan sonra ve en az bir görüşme kadar uzun; aynı günün aralıkları\nçakışmaz; günde en çok 6 aralık. Kurala uymayan gövde 422 döner.",
+     "example": "await sdk.meet.updateCalendar({\n    timezone: 'Europe/Istanbul',\n    duration: 30,\n    page_url: 'https://site.com/{locale}/meet',\n    hours: { mon: [['09:00', '12:00'], ['13:00', '17:00']], tue: [['09:00', '17:00']] },\n  })",
+     "names": {
+      "js": "updateCalendar",
+      "php": "updateCalendar",
+      "swift": "updateCalendar",
+      "kotlin": "updateCalendar"
+     }
+    },
+    {
+     "name": "connectGoogle",
+     "group": null,
+     "params": [
+      {
+       "name": "returnUrl",
+       "type": "string",
+       "optional": true,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetGoogleConsent>>",
+     "method": "POST",
+     "path": "/api/meet/calendar/google",
+     "specPath": "/api/meet/calendar/google",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Google'a bağlanmanın ilk adımı: izin ekranının adresini verir; tarayıcıyı oraya yollayın. Google izinden sonra tarayıcıyı `returnUrl` adresine döndürür ve sorguya `calendar` ekler: `granted` (`code` ve `state` ile), `denied` (izin verilmedi) ya da `expired` (istek geçersiz).",
+     "body": "`returnUrl` yalnız panelin kendi adresi olabilir; başka adres yok sayılır\nve panelin görüşme sayfasına dönülür. Sunucuda Google bağlantısı tanımlı\ndeğilse 503 `MEET_GOOGLE_NOT_CONFIGURED` (bkz. `calendar().configured`).",
+     "example": "const { data } = await sdk.meet.connectGoogle(location.href)\n  location.href = data.url",
+     "names": {
+      "js": "connectGoogle",
+      "php": "connectGoogle",
+      "swift": "connectGoogle",
+      "kotlin": "connectGoogle"
+     }
+    },
+    {
+     "name": "exchangeGoogle",
+     "group": null,
+     "params": [
+      {
+       "name": "code",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "state",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCalendar>>",
+     "method": "POST",
+     "path": "/api/meet/calendar/google/exchange",
+     "specPath": "/api/meet/calendar/google/exchange",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Google'a bağlanmanın son adımı: dönüş adresindeki `code` ve `state` ile bağlantıyı tamamlar. İzni başlatan kişinin oturumuyla ve aynı sitede çağrılmalıdır; `state` tek kullanımlıktır ve 10 dakika geçerlidir. Değilse 409 `MEET_GOOGLE_STATE`. Google kodu kabul etmezse ya da takvim yetkisi verilmediyse 503 `MEET_GOOGLE_REFUSED`.",
+     "body": "",
+     "example": "const query = new URLSearchParams(location.search)\n  if (query.get('calendar') === 'granted') {\n    await sdk.meet.exchangeGoogle(query.get('code')!, query.get('state')!)\n  }",
+     "names": {
+      "js": "exchangeGoogle",
+      "php": "exchangeGoogle",
+      "swift": "exchangeGoogle",
+      "kotlin": "exchangeGoogle"
+     }
+    },
+    {
+     "name": "disconnectGoogle",
+     "group": null,
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetCalendar>>",
+     "method": "DELETE",
+     "path": "/api/meet/calendar/google",
+     "specPath": "/api/meet/calendar/google",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Google bağlantısını koparır; Google'daki izin de geri alınır. Randevu kapanır (`booking.enabled: false`); ayarlar ve alınmış randevular kalır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "disconnectGoogle",
+      "php": "disconnectGoogle",
+      "swift": "disconnectGoogle",
+      "kotlin": "disconnectGoogle"
+     }
+    },
+    {
+     "name": "bookings",
+     "group": null,
+     "params": [
+      {
+       "name": "params",
+       "type": "MeetBookingListParams",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetBooking[]> &",
+     "method": "GET",
+     "path": "/api/meet/bookings",
+     "specPath": "/api/meet/bookings",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Alınan randevular. `from` verilirse o andan sonra başlayanlar yakından uzağa (yaklaşan randevular); verilmezse bütün kayıt, yeniden eskiye.",
+     "body": "",
+     "example": "await sdk.meet.bookings({ status: 'confirmed', from: new Date().toISOString() })",
+     "names": {
+      "js": "bookings",
+      "php": "bookings",
+      "swift": "bookings",
+      "kotlin": "bookings"
+     }
+    },
+    {
+     "name": "cancelBooking",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetBooking>>",
+     "method": "POST",
+     "path": "/api/meet/bookings/${encodeURIComponent(id)}/cancel",
+     "specPath": "/api/meet/bookings/{id}/cancel",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Site sahibi randevuyu iptal eder; takvimdeki etkinlik silinir ve iptal postasını Google gönderir. Zaten iptalse aynı randevu döner. Onaylı olmayan randevuda 409 `MEET_BOOKING_STATE`; Google etkinliği silemezse 503 `MEET_BOOKING_UNAVAILABLE` ve randevu onaylı kalır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "cancelBooking",
+      "php": "cancelBooking",
+      "swift": "cancelBooking",
+      "kotlin": "cancelBooking"
      }
     }
    ],

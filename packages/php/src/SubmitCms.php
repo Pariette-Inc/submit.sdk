@@ -65,7 +65,7 @@ use SubmitCms\Sdk\Modules\Tracking;
  * | Rezervasyon gelen kutusu     | `reservations`                   | token + oturum + `reservations` |
  * | Sitede müsaitlik / talep     | `delivery`                       | site token'ı                    |
  * | Canlı görüşme masası         | `meet`                           | token + oturum + `meet` modülü  |
- * | Sitede soru sorma / arama    | `delivery`                       | site token'ı                    |
+ * | Sitede soru, arama, randevu  | `delivery`                       | site token'ı                    |
  */
 final class SubmitCms
 {

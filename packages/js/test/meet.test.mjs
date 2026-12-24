@@ -245,3 +245,180 @@ test('masa çağrıları oturumla doğru yol ve fiille gider', async () => {
     answers: [{ slug: 'merhaba', kind: 'greeting', text: 'Merhaba' }],
   })
 })
+
+// ── Takvimden randevu ───────────────────────────────────────────────────────
+
+const BOOKING_ID = '7a2d2d0f-0000-4000-8000-000000000002'
+const BOOKING_KEY = 'test-booking-key'
+
+test('boş saatler ve randevu alma anahtarsız gider; randevu gövdesi olduğu gibi taşınır', async () => {
+  seen.length = 0
+  replies.set('/api/public/meet/slots', {
+    status: 200,
+    body: {
+      status: true,
+      data: {
+        timezone: 'Europe/Istanbul',
+        duration: 30,
+        from: '2026-12-28',
+        to: '2027-01-03',
+        slots: ['2026-12-28T06:00:00Z', '2026-12-28T06:30:00Z'],
+      },
+    },
+  })
+  replies.set('/api/public/meet/bookings', {
+    status: 201,
+    body: {
+      status: true,
+      data: {
+        id: BOOKING_ID,
+        key: BOOKING_KEY,
+        start: '2026-12-28T06:00:00Z',
+        end: '2026-12-28T06:30:00Z',
+        status: 'confirmed',
+        join_url: `https://site.test/tr/meet?booking=${BOOKING_ID}.${BOOKING_KEY}`,
+      },
+    },
+  })
+  const cms = sdk()
+  cms.setGuestId('guest-1')
+
+  const { data: free } = await cms.delivery.meet.slots({ from: '2026-12-28', to: '2027-01-03' })
+  const { data: booking } = await cms.delivery.meet.book({
+    start: free.slots[0],
+    name: 'Deniz Kaya',
+    email: 'deniz@example.com',
+    note: 'Fiyatlar hakkında',
+    timezone: 'Europe/Berlin',
+  })
+
+  const [slots, book] = seen
+  assert.equal(seen.length, 2)
+  assert.equal(slots.method, 'GET')
+  assert.equal(slots.path, '/api/public/meet/slots')
+  assert.deepEqual(slots.query, { from: '2026-12-28', to: '2027-01-03' })
+  assert.equal(slots.headers['x-meet-key'], undefined)
+  assert.equal(slots.headers['submittoken'], 't')
+
+  assert.equal(book.method, 'POST')
+  assert.equal(book.path, '/api/public/meet/bookings')
+  assert.equal(book.headers['x-meet-key'], undefined)
+  assert.equal(book.headers['x-guest-id'], 'guest-1')
+  assert.equal(book.headers['locale'], 'tr')
+  assert.deepEqual(book.body, {
+    start: '2026-12-28T06:00:00Z',
+    name: 'Deniz Kaya',
+    email: 'deniz@example.com',
+    note: 'Fiyatlar hakkında',
+    timezone: 'Europe/Berlin',
+  })
+  assert.equal(booking.id, BOOKING_ID)
+  assert.equal(booking.key, BOOKING_KEY)
+
+  replies.delete('/api/public/meet/slots')
+  replies.delete('/api/public/meet/bookings')
+})
+
+test('aralık verilmeyen boş saat sorgusu sorgusuz gider', async () => {
+  seen.length = 0
+  await sdk().delivery.meet.slots()
+
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].path, '/api/public/meet/slots')
+  assert.deepEqual(seen[0].query, {})
+})
+
+test('randevuyu görme ve iptal anahtar başlığıyla gider; okuma toplu isteğe girmez', async () => {
+  seen.length = 0
+  const cms = sdk()
+  await Promise.all([
+    cms.delivery.record('page', 'a'),
+    cms.delivery.record('page', 'b'),
+    cms.delivery.meet.booking(BOOKING_ID, BOOKING_KEY),
+  ])
+  await cms.delivery.meet.cancelBooking(BOOKING_ID, BOOKING_KEY)
+
+  const show = seen.find((r) => r.path === `/api/public/meet/bookings/${BOOKING_ID}`)
+  assert.ok(show, 'randevu okuması kendi GET isteğiyle gitmeli')
+  assert.equal(show.method, 'GET')
+  assert.equal(show.headers['x-meet-key'], BOOKING_KEY)
+
+  const batch = seen.filter((r) => r.path === '/api/public/batch')
+  assert.equal(batch.length, 1)
+  assert.equal(batch[0].headers['x-meet-key'], undefined)
+
+  const cancel = seen.at(-1)
+  assert.equal(cancel.method, 'POST')
+  assert.equal(cancel.path, `/api/public/meet/bookings/${BOOKING_ID}/cancel`)
+  assert.equal(cancel.headers['x-meet-key'], BOOKING_KEY)
+  assert.equal(cancel.raw, '')
+  assert.equal(seen.length, 3)
+})
+
+test('randevu retleri makine koduyla gelir', async () => {
+  replies.set('/api/public/meet/bookings', refusal(409, 'MEET_SLOT_TAKEN'))
+  await assert.rejects(
+    sdk().delivery.meet.book({ start: '2026-12-28T06:00:00Z', name: 'Deniz', email: 'deniz@example.com' }),
+    (error) => {
+      assert.ok(error instanceof SubmitError)
+      assert.equal(error.code, 409)
+      assert.equal(error.errorCode, 'MEET_SLOT_TAKEN')
+      return true
+    }
+  )
+  replies.delete('/api/public/meet/bookings')
+
+  replies.set('/api/public/meet/slots', refusal(503, 'MEET_BOOKING_UNAVAILABLE'))
+  await assert.rejects(sdk().delivery.meet.slots(), (error) => {
+    assert.equal(error.code, 503)
+    assert.equal(error.errorCode, 'MEET_BOOKING_UNAVAILABLE')
+    return true
+  })
+  replies.delete('/api/public/meet/slots')
+
+  const state = { id: BOOKING_ID, start: '2026-12-28T06:00:00Z', end: '2026-12-28T06:30:00Z', status: 'failed', name: 'Deniz' }
+  replies.set(`/api/meet/bookings/${BOOKING_ID}/cancel`, refusal(409, 'MEET_BOOKING_STATE', state))
+  await assert.rejects(sdk().meet.cancelBooking(BOOKING_ID), (error) => {
+    assert.equal(error.errorCode, 'MEET_BOOKING_STATE')
+    assert.deepEqual(error.data, state)
+    return true
+  })
+  replies.delete(`/api/meet/bookings/${BOOKING_ID}/cancel`)
+})
+
+test('takvim çağrıları oturumla doğru yol, fiil ve gövdeyle gider', async () => {
+  seen.length = 0
+  const cms = sdk()
+  cms.setAuthToken('jwt')
+
+  await cms.meet.calendar()
+  await cms.meet.updateCalendar({ duration: 45, page_url: null, hours: { mon: [['09:00', '12:00']] } })
+  await cms.meet.connectGoogle('https://panel.test/Console/Meet?tab=calendar')
+  await cms.meet.connectGoogle()
+  await cms.meet.exchangeGoogle('google-code', 'opaque-state')
+  await cms.meet.disconnectGoogle()
+  await cms.meet.bookings({ status: 'confirmed', from: '2026-12-24T00:00:00Z', per_page: 50 })
+  await cms.meet.cancelBooking(BOOKING_ID)
+
+  assert.deepEqual(
+    seen.map((r) => `${r.method} ${r.path}`),
+    [
+      'GET /api/meet/calendar',
+      'PUT /api/meet/calendar',
+      'POST /api/meet/calendar/google',
+      'POST /api/meet/calendar/google',
+      'POST /api/meet/calendar/google/exchange',
+      'DELETE /api/meet/calendar/google',
+      'GET /api/meet/bookings',
+      `POST /api/meet/bookings/${BOOKING_ID}/cancel`,
+    ]
+  )
+  assert.ok(seen.every((r) => r.headers['authorization'] === 'Bearer jwt'))
+  assert.ok(seen.every((r) => r.headers['x-meet-key'] === undefined))
+  // `null` silmek demektir; gövdede kalmalı.
+  assert.deepEqual(seen[1].body, { duration: 45, page_url: null, hours: { mon: [['09:00', '12:00']] } })
+  assert.deepEqual(seen[2].body, { return_url: 'https://panel.test/Console/Meet?tab=calendar' })
+  assert.equal(seen[3].raw, '')
+  assert.deepEqual(seen[4].body, { code: 'google-code', state: 'opaque-state' })
+  assert.deepEqual(seen[6].query, { status: 'confirmed', from: '2026-12-24T00:00:00Z', per_page: '50' })
+})

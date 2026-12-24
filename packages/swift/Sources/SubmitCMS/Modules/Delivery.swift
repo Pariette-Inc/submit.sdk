@@ -184,8 +184,13 @@ public struct DeliveryModule: Sendable {
     // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
     // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
     // Retler `SubmitError.api` fırlatır; `code` alanı `MEET_*` kodunu verir.
+    //
+    // Takvimden randevu: `meetInfo` cevabında `booking.enabled` açıksa ziyaretçi
+    // `meetSlots` ile boş saatleri görür ve `meetBook` ile birini alır.
+    // Randevu da alınırken BİR KEZ verilen anahtarla görülür ve iptal edilir.
 
-    /// Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular.
+    /// Açılış: masa müsait mi (`available`), karşılama cevabı, hazır sorular ve
+    /// randevu özeti (`booking`: `enabled`, `timezone`, `duration`, `horizon_days`).
     public func meetInfo() async throws -> SubmitResponse<JSONValue> {
         try await client.get("/api/public/meet")
     }
@@ -245,6 +250,61 @@ public struct DeliveryModule: Sendable {
     @discardableResult
     public func meetHangup(_ id: String, key: String) async throws -> SubmitResponse<JSONValue> {
         try await client.post("/api/public/meet/calls/\(esc(id))/hangup", headers: [MeetModule.keyHeader: key])
+    }
+
+    /// Boş randevu saatleri: `slots` UTC ve artan sıradadır (`2026-12-28T06:00:00Z`).
+    /// `from` ve `to` site sahibinin saat dilimindeki günlerdir (`YYYY-MM-DD`);
+    /// tek istekte en çok 31 gün. Verilmezse alınabilen en erken günden başlar.
+    /// Yanıttaki `from` ve `to` gerçekten taranan aralıktır; pencere boşsa ikisi
+    /// de null, `slots` boştur. Yanıt ayrıca `timezone` ve `duration` taşır.
+    ///
+    /// Randevu kapalıysa (takvim bağlı değil ya da saat tanımlı değil) ya da
+    /// Google'a ulaşılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`: doğrulanmamış saat
+    /// sunulmaz. Dakikada en çok 60 sorgu.
+    public func meetSlots(from: String? = nil, to: String? = nil) async throws -> SubmitResponse<JSONValue> {
+        var query: [String: Any] = [:]
+        if let from { query["from"] = from }
+        if let to { query["to"] = to }
+        return try await client.get("/api/public/meet/slots", query: query)
+    }
+
+    /// Seçilen saate randevu alır. Randevu site sahibinin takvimine yazılır;
+    /// daveti ziyaretçinin e-postasına Google gönderir. Yanıt: `id`, `key`,
+    /// `start`, `end`, `status`, `join_url` (katılma adresi; site sahibi görüşme
+    /// sayfasını girmediyse null). `key` bir daha gösterilmez; saklayın.
+    ///
+    /// Alanlar: `start` (`meetSlots` cevabındaki değerlerden biri; saat dilimi
+    /// belirtilmiş ISO-8601, `…Z` ya da `…+03:00`), `name` (2-120 karakter),
+    /// `email`; isteğe bağlı `company`, `note` (en çok 2000 karakter),
+    /// `timezone` (ziyaretçinin saat dilimi, yalnız bilgi içindir).
+    ///
+    /// Saat artık boş değilse (ya da hiç sunulmadıysa) 409 `MEET_SLOT_TAKEN`;
+    /// takvime yazılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`. 10 dakikada en çok
+    /// 5, günde en çok 20 randevu.
+    ///
+    /// ```swift
+    /// let booking = try await sdk.delivery.meetBook([
+    ///     "start": "2026-12-28T06:00:00Z",
+    ///     "name": "Deniz Kaya",
+    ///     "email": "deniz@example.com",
+    /// ])
+    /// ```
+    public func meetBook(_ input: [String: Any]) async throws -> SubmitResponse<JSONValue> {
+        try await client.post("/api/public/meet/bookings", body: input)
+    }
+
+    /// Randevunun durumu: `id`, `start`, `end`, `status`, `name`. Anahtar yanlışsa
+    /// 404 `MEET_NOT_FOUND`.
+    public func meetBooking(_ id: String, key: String) async throws -> SubmitResponse<JSONValue> {
+        try await client.get("/api/public/meet/bookings/\(esc(id))", headers: [MeetModule.keyHeader: key])
+    }
+
+    /// Ziyaretçi randevuyu iptal eder; takvimdeki etkinlik silinir. Zaten iptalse
+    /// aynı durum döner. Google etkinliği silemezse 503 `MEET_BOOKING_UNAVAILABLE`
+    /// ve randevu onaylı kalır.
+    @discardableResult
+    public func meetCancelBooking(_ id: String, key: String) async throws -> SubmitResponse<JSONValue> {
+        try await client.post("/api/public/meet/bookings/\(esc(id))/cancel", headers: [MeetModule.keyHeader: key])
     }
 
     /// Sitemap adresi. XML olduğu için ayrıştırılmaz.

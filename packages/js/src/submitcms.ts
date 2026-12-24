@@ -51,7 +51,7 @@ import { AiModule, StorageModule, TrackingModule, SystemModule } from './modules
  * | Rezervasyon gelen kutusu | `reservations` | token + oturum + `reservations` modülü |
  * | Sitede müsaitlik / talep | `delivery.reservations` | site token'ı |
  * | Canlı görüşme masası | `meet` | token + oturum + `meet` modülü |
- * | Sitede soru sorma / arama | `delivery.meet` | site token'ı |
+ * | Sitede soru sorma / arama / randevu | `delivery.meet` | site token'ı |
  */
 export class SubmitCms {
   /** Alt seviye HTTP istemcisi — başlık, event ve iptal denetimi için. */

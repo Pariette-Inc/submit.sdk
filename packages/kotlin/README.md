@@ -140,6 +140,54 @@ Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `M
 
 `MEET_SIGNAL_LIMIT` 429 olduğu için `SubmitRateLimitException` olarak gelir (`code` = `RATE_LIMITED`).
 
+**Takvimden randevu.** Ziyaretçi sitede gün ve saat seçer; randevu site sahibinin Google takvimine yazılır ve daveti Google
+gönderir. Boş saatler: site sahibinin haftalık saatleri, eksi takvimdeki dolu aralıklar, eksi alınmış
+randevular. Randevu, alınırken bir kez verilen anahtarla (`key`) görülür ve iptal edilir.
+
+```kotlin
+val info = sdk.delivery.meetInfo()                             // data.booking: enabled, timezone, duration, horizon_days
+val free = sdk.delivery.meetSlots("2026-12-28", "2027-01-03")
+// data.slots: ["2026-12-28T06:00:00Z", …] UTC; günler site sahibinin saat diliminde, en çok 31 gün
+
+val booking = sdk.delivery.meetBook(mapOf(                     // id, key, start, end, status, join_url
+    "start" to "2026-12-28T06:00:00Z",
+    "name" to "Deniz Kaya",
+    "email" to "deniz@example.com",
+    "note" to "Fiyatlar hakkında",                             // isteğe bağlı: company, note, timezone
+))
+
+val state = sdk.delivery.meetBooking(id, key)                  // id, start, end, status, name
+sdk.delivery.meetCancelBooking(id, key)
+```
+
+Seçilen saat o arada dolduysa `meetBook` 409 `MEET_SLOT_TAKEN` döner; `meetSlots` ile listeyi tazeleyin.
+
+**Ayarlar ve Google bağlantısı** (oturum + site üyeliği) `sdk.meet` altındadır. Bağlanma iki çağrıdır:
+`connectGoogle` izin ekranının adresini verir; Google tarayıcıyı panele `calendar=granted`, `code`
+ve `state` ile döndürür; `exchangeGoogle` bağlantıyı tamamlar.
+
+```kotlin
+val calendar = sdk.meet.calendar()                             // connected, account, configured, settings
+sdk.meet.updateCalendar(mapOf(                                 // gönderilmeyen alan olduğu gibi kalır
+    "timezone" to "Europe/Istanbul",
+    "duration" to 30,                                          // dakika; ayrıca buffer, notice_hours, horizon_days
+    "page_url" to "https://site.com/{locale}/meet",            // katılma adresi buradan üretilir
+    "hours" to mapOf("mon" to listOf(listOf("09:00", "12:00"), listOf("13:00", "17:00"))),   // haftanın tamamını değiştirir
+))
+
+val consent = sdk.meet.connectGoogle(returnUrl)                // data.url → tarayıcıyı buraya yollayın
+// Dönüşte: ?calendar=granted&code=…&state=…  (izin verilmediyse denied, istek geçersizse expired)
+sdk.meet.exchangeGoogle(code, state)
+sdk.meet.disconnectGoogle()
+
+val bookings = sdk.meet.bookings(mapOf("status" to "confirmed", "from" to "2026-12-24T00:00:00Z"))
+sdk.meet.cancelBooking(bookingId)                              // site sahibi iptal eder
+```
+
+Randevu ret kodları: `MEET_SLOT_TAKEN` (seçilen saat artık boş değil), `MEET_BOOKING_STATE`,
+`MEET_GOOGLE_STATE` (bağlanma isteği geçersiz ya da süresi dolmuş) 409 · `MEET_BOOKING_UNAVAILABLE`
+(takvim bağlı değil ya da Google'a ulaşılamadı), `MEET_GOOGLE_NOT_CONFIGURED`, `MEET_GOOGLE_REFUSED` 503.
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

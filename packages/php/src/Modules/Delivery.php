@@ -265,8 +265,15 @@ final class Delivery extends Module
     // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
     // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
     // Retler ApiException fırlatır; `errorCode()` `MEET_*` kodunu verir.
+    //
+    // Takvimden randevu: `meetInfo()` cevabında `booking.enabled` açıksa ziyaretçi
+    // `meetSlots()` ile boş saatleri görür ve `meetBook()` ile birini alır.
+    // Randevu da alınırken BİR KEZ verilen anahtarla görülür ve iptal edilir.
 
-    /** Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular. */
+    /**
+     * Açılış: masa müsait mi (`available`), karşılama cevabı, hazır sorular ve
+     * randevu özeti (`booking`: `enabled`, `timezone`, `duration`, `horizon_days`).
+     */
     public function meetInfo(): mixed
     {
         return $this->client->get('/api/public/meet');
@@ -354,6 +361,78 @@ final class Delivery extends Module
     {
         return $this->client->post(
             '/api/public/meet/calls/' . $this->seg($id) . '/hangup',
+            [],
+            [Meet::KEY_HEADER => $key]
+        );
+    }
+
+    /**
+     * Boş randevu saatleri: `slots` UTC ve artan sıradadır (`2026-12-28T06:00:00Z`).
+     * `$from` ve `$to` site sahibinin saat dilimindeki günlerdir (`YYYY-MM-DD`);
+     * tek istekte en çok 31 gün. Verilmezse alınabilen en erken günden başlar.
+     * Yanıttaki `from` ve `to` gerçekten taranan aralıktır; pencere boşsa ikisi
+     * de null, `slots` boştur. Yanıt ayrıca `timezone` ve `duration` taşır.
+     *
+     * Randevu kapalıysa (takvim bağlı değil ya da saat tanımlı değil) ya da
+     * Google'a ulaşılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`: doğrulanmamış saat
+     * sunulmaz. Dakikada en çok 60 sorgu.
+     */
+    public function meetSlots(?string $from = null, ?string $to = null): mixed
+    {
+        return $this->client->get('/api/public/meet/slots', ['from' => $from, 'to' => $to]);
+    }
+
+    /**
+     * Seçilen saate randevu alır. Randevu site sahibinin takvimine yazılır;
+     * daveti ziyaretçinin e-postasına Google gönderir. Yanıt: `id`, `key`,
+     * `start`, `end`, `status`, `join_url` (katılma adresi; site sahibi görüşme
+     * sayfasını girmediyse null). `key` bir daha gösterilmez; saklayın.
+     *
+     * `start`: `meetSlots()` cevabındaki değerlerden biri; saat dilimi belirtilmiş
+     * ISO-8601 olmalı (`…Z` ya da `…+03:00`). `name` 2-120 karakter, `note` en
+     * çok 2000. `timezone` ziyaretçinin saat dilimidir, yalnız bilgi içindir.
+     *
+     * Saat artık boş değilse (ya da hiç sunulmadıysa) 409 `MEET_SLOT_TAKEN`;
+     * takvime yazılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`. 10 dakikada en çok
+     * 5, günde en çok 20 randevu.
+     *
+     * ```php
+     * $booking = $sdk->delivery->meetBook([
+     *     'start' => '2026-12-28T06:00:00Z',
+     *     'name' => 'Deniz Kaya',
+     *     'email' => 'deniz@example.com',
+     * ])['data'];
+     * ```
+     *
+     * @param array{start:string,name:string,email:string,company?:string|null,note?:string|null,timezone?:string|null} $input
+     */
+    public function meetBook(array $input): mixed
+    {
+        return $this->client->post('/api/public/meet/bookings', $input);
+    }
+
+    /**
+     * Randevunun durumu: `id`, `start`, `end`, `status`, `name`. Anahtar yanlışsa
+     * 404 `MEET_NOT_FOUND`.
+     */
+    public function meetBooking(string $id, string $key): mixed
+    {
+        return $this->client->get(
+            '/api/public/meet/bookings/' . $this->seg($id),
+            [],
+            [Meet::KEY_HEADER => $key]
+        );
+    }
+
+    /**
+     * Ziyaretçi randevuyu iptal eder; takvimdeki etkinlik silinir. Zaten iptalse
+     * aynı durum döner. Google etkinliği silemezse 503 `MEET_BOOKING_UNAVAILABLE`
+     * ve randevu onaylı kalır.
+     */
+    public function meetCancelBooking(string $id, string $key): mixed
+    {
+        return $this->client->post(
+            '/api/public/meet/bookings/' . $this->seg($id) . '/cancel',
             [],
             [Meet::KEY_HEADER => $key]
         );
