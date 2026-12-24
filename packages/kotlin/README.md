@@ -81,6 +81,63 @@ val result = sdk.delivery.batch(listOf(
 ))
 ```
 
+## Canlı görüşme
+
+Ziyaretçi sitede hazır sorular sorar ve site sahibini görüntülü arar; sahip aramayı paneldeki
+masadan açar. API cevapları, kayıtları ve WebRTC sinyalini taşır; ses ve görüntü iki tarayıcı
+arasında gider. Websocket yoktur: iki taraf 1-2 saniyede bir sorar. Sitede `meet` modülü açık olmalıdır.
+
+**Ziyaretçi** (yalnız site token'ı) `sdk.delivery` altındadır. Arama, başlatılırken bir kez
+verilen anahtarla (`key`) yönetilir; sonraki çağrılara siz verirsiniz, SDK `X-Meet-Key` başlığıyla gönderir.
+
+```kotlin
+sdk.setGuestId(guestId)                                        // isteğe bağlı: kayıtlarda ziyaretçiyi ayırt eder
+
+val info = sdk.delivery.meetInfo()                             // available, locale, greeting, questions
+val answer = sdk.delivery.meetAsk("Fiyatlar nedir?")
+val audio: ByteArray = sdk.delivery.meetAnswerAudio(answerId)  // ham bayt (audio.mime)
+
+val call = sdk.delivery.meetStartCall()                        // id, key, status, ring_timeout, ice_servers
+sdk.delivery.meetSignal(id, key, "offer", mapOf("type" to "offer", "sdp" to sdp))
+val state = sdk.delivery.meetCall(id, key, after)              // status, reason, signals
+sdk.delivery.meetHangup(id, key)
+```
+
+**Masa** (oturum + site üyeliği) `sdk.meet` altındadır. Aynı anda bir kişi oturur; `desk()` çağrısı
+kesilirse masa kendiliğinden boşalır.
+
+```kotlin
+sdk.meet.sit()
+val desk = sdk.meet.desk(after)                                // seated, seated_by, mine, call
+val accepted = sdk.meet.accept(callId)                         // data.ice_servers
+sdk.meet.signal(callId, "answer", mapOf("type" to "answer", "sdp" to sdp))
+sdk.meet.live(callId)                                          // görüntü bağlandı
+sdk.meet.hangup(callId)                                        // ya da decline(callId)
+sdk.meet.leave()
+
+sdk.meet.saveAnswers("tr", listOf(                             // dilin cevap takımını değiştirir
+    mapOf("slug" to "merhaba", "kind" to "greeting", "text" to "Merhaba, nasıl yardımcı olabilirim?"),
+))
+sdk.meet.answers("tr");  sdk.meet.calls();  sdk.meet.questions()
+```
+
+Sinyalin `data` alanı JSON nesnesi olarak gider. Retlerde `SubmitApiException.code` makine
+kodunu, `payload` yanıtın tamamını verir:
+
+```kotlin
+try {
+    sdk.delivery.meetStartCall()
+} catch (e: SubmitApiException) {
+    if (e.code == "MEET_DESK_AWAY") { /* masada kimse yok */ }
+}
+```
+
+Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `MEET_DESK_TAKEN`,
+`MEET_NOT_SEATED`, `MEET_CALL_STATE` 409 · `MEET_NOT_FOUND`, `MEET_NO_ANSWERS`,
+`MEET_AUDIO_NOT_READY` 404 · `MEET_SIGNAL_LIMIT` 429 · `MEET_TRY_AGAIN` 503.
+
+`MEET_SIGNAL_LIMIT` 429 olduğu için `SubmitRateLimitException` olarak gelir (`code` = `RATE_LIMITED`).
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

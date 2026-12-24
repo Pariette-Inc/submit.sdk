@@ -94,6 +94,62 @@ $result = $sdk->delivery->batch([
 ]);
 ```
 
+## Canlı görüşme
+
+Ziyaretçi sitede hazır sorular sorar ve site sahibini görüntülü arar; sahip aramayı paneldeki
+masadan açar. API cevapları, kayıtları ve WebRTC sinyalini taşır; ses ve görüntü iki tarayıcı
+arasında gider. Websocket yoktur: iki taraf 1-2 saniyede bir sorar. Sitede `meet` modülü açık olmalıdır.
+
+**Ziyaretçi** (yalnız site token'ı) `$sdk->delivery` altındadır. Arama, başlatılırken bir kez
+verilen anahtarla (`key`) yönetilir; sonraki çağrılara siz verirsiniz, SDK `X-Meet-Key` başlığıyla gönderir.
+
+```php
+$sdk->setGuestId($guestId);                                   // isteğe bağlı: kayıtlarda ziyaretçiyi ayırt eder
+
+$info = $sdk->delivery->meetInfo();                           // available, locale, greeting, questions
+$answer = $sdk->delivery->meetAsk('Fiyatlar nedir?');
+$bytes = $sdk->delivery->meetAnswerAudio($answer['data']['id']);   // ham bayt (audio.mime)
+
+$call = $sdk->delivery->meetStartCall()['data'];              // id, key, status, ring_timeout, ice_servers
+$sdk->delivery->meetSignal($call['id'], $call['key'], 'offer', ['type' => 'offer', 'sdp' => $sdp]);
+$state = $sdk->delivery->meetCall($call['id'], $call['key'], $after);   // status, reason, signals
+$sdk->delivery->meetHangup($call['id'], $call['key']);
+```
+
+**Masa** (oturum + site üyeliği) `$sdk->meet` altındadır. Aynı anda bir kişi oturur; `desk()` çağrısı
+kesilirse masa kendiliğinden boşalır.
+
+```php
+$sdk->meet->sit();
+$desk = $sdk->meet->desk($after);                             // seated, seated_by, mine, call
+$sdk->meet->accept($callId);                                  // data.ice_servers
+$sdk->meet->signal($callId, 'answer', ['type' => 'answer', 'sdp' => $sdp]);
+$sdk->meet->live($callId);                                    // görüntü bağlandı
+$sdk->meet->hangup($callId);                                  // ya da decline($callId)
+$sdk->meet->leave();
+
+$sdk->meet->saveAnswers('tr', [                               // dilin cevap takımını değiştirir
+    ['slug' => 'merhaba', 'kind' => 'greeting', 'text' => 'Merhaba, nasıl yardımcı olabilirim?'],
+    ['slug' => 'fiyat', 'kind' => 'answer', 'listed' => true, 'question' => 'Fiyatlar nedir?', 'keys' => ['fiyat'], 'text' => '…'],
+]);
+$sdk->meet->answers('tr');   $sdk->meet->calls();   $sdk->meet->questions();
+```
+
+Sinyalin `$data` alanı JSON nesnesi ya da dizisi olarak gider. Retlerde `errorCode()` makine
+kodunu, `data()` varsa durumu verir:
+
+```php
+try {
+    $sdk->delivery->meetStartCall();
+} catch (ApiException $e) {
+    if ($e->errorCode() === 'MEET_DESK_AWAY') { /* masada kimse yok */ }
+}
+```
+
+Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `MEET_DESK_TAKEN`,
+`MEET_NOT_SEATED`, `MEET_CALL_STATE` 409 · `MEET_NOT_FOUND`, `MEET_NO_ANSWERS`,
+`MEET_AUDIO_NOT_READY` 404 · `MEET_SIGNAL_LIMIT` 429 · `MEET_TRY_AGAIN` 503.
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

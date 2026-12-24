@@ -2,13 +2,13 @@
  "$comment": "SDK kaynağından üretildi (scripts/generate-reference.mjs). Elle düzenlemeyin — kaynak değişince yeniden üretin.",
  "source": {
   "repo": "submit.api",
-  "branch": "HEAD",
-  "commit": "759cfed"
+  "branch": "test",
+  "commit": "f53a95c"
  },
  "counts": {
-  "modules": 23,
-  "methods": 234,
-  "liveEndpoints": 320
+  "modules": 24,
+  "methods": 254,
+  "liveEndpoints": 343
  },
  "packages": {
   "js": {
@@ -2971,6 +2971,245 @@
      }
     },
     {
+     "name": "meet.info",
+     "group": "meet",
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetInfo>>",
+     "method": "GET",
+     "path": "/api/public/meet",
+     "specPath": "/api/public/meet",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-read",
+     "status": "live",
+     "summary": "Açılış: masa müsait mi, karşılama cevabı ve hazır sorular.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.info",
+      "php": "meetInfo",
+      "swift": "meetInfo",
+      "kotlin": "meetInfo"
+     }
+    },
+    {
+     "name": "meet.ask",
+     "group": "meet",
+     "params": [
+      {
+       "name": "question",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetAnswer>>",
+     "method": "POST",
+     "path": "/api/public/meet/ask",
+     "specPath": "/api/public/meet/ask",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-ask",
+     "status": "live",
+     "summary": "Soruya karşılık gelen hazır cevap. Cevap üretilmez: panelde girilenlerden biri seçilir, eşleşme yoksa \"bilmiyorum\" cevabı döner. Sitede hiç cevap tanımlı değilse 404 `MEET_NO_ANSWERS`.",
+     "body": "`question` en çok 300 karakter. Dakikada en çok 30 soru.",
+     "example": "",
+     "names": {
+      "js": "meet.ask",
+      "php": "meetAsk",
+      "swift": "meetAsk",
+      "kotlin": "meetAsk"
+     }
+    },
+    {
+     "name": "meet.answerAudio",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "number",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ArrayBuffer>",
+     "method": "GET",
+     "path": "/api/public/meet/answers/${id}/audio",
+     "specPath": "/api/public/meet/answers/{id}/audio",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-read",
+     "status": "live",
+     "summary": "Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten `null` gelir.",
+     "body": "",
+     "example": "const bytes = await sdk.delivery.meet.answerAudio(answer.id)\n  const buffer = await audioContext.decodeAudioData(bytes)",
+     "names": {
+      "js": "meet.answerAudio",
+      "php": "meetAnswerAudio",
+      "swift": "meetAnswerAudio",
+      "kotlin": "meetAnswerAudio"
+     }
+    },
+    {
+     "name": "meet.startCall",
+     "group": "meet",
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetCallCreated>>",
+     "method": "POST",
+     "path": "/api/public/meet/calls",
+     "specPath": "/api/public/meet/calls",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-call",
+     "status": "live",
+     "summary": "Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key` bir daha gösterilmez. Masa boşsa 409 `MEET_DESK_AWAY`, hat doluysa `MEET_BUSY`. 10 dakikada en çok 6 arama.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.startCall",
+      "php": "meetStartCall",
+      "swift": "meetStartCall",
+      "kotlin": "meetStartCall"
+     }
+    },
+    {
+     "name": "meet.call",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "key",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "params",
+       "type": "{ after?: number }",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallRead>>",
+     "method": "GET",
+     "path": "/api/public/meet/calls/${encodeURIComponent(id)}",
+     "specPath": "/api/public/meet/calls/{id}",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-poll",
+     "status": "live",
+     "summary": "Aramanın durumu ve ziyaretçiye gelen sinyaller. Her okuma \"buradayım\" sayılır. `after`: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.call",
+      "php": "meetCall",
+      "swift": "meetCall",
+      "kotlin": "meetCall"
+     }
+    },
+    {
+     "name": "meet.signal",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "key",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "type",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "data",
+       "type": "MeetSignalData",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetSignalReceipt>>",
+     "method": "POST",
+     "path": "/api/public/meet/calls/${encodeURIComponent(id)}/signals",
+     "specPath": "/api/public/meet/calls/{id}/signals",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-signal",
+     "status": "live",
+     "summary": "Masaya sinyal bırakır. Yalnız açılmış ya da görüşmedeki aramada; değilse 409 `MEET_CALL_STATE`. `data` JSON nesnesi ya da dizisi olmalı (düz metin 422 döner), gövde en çok 16 KB. Yanıttaki `id` sinyalin sıra numarasıdır.",
+     "body": "",
+     "example": "await sdk.delivery.meet.signal(call.id, call.key, 'offer', { type: 'offer', sdp })",
+     "names": {
+      "js": "meet.signal",
+      "php": "meetSignal",
+      "swift": "meetSignal",
+      "kotlin": "meetSignal"
+     }
+    },
+    {
+     "name": "meet.hangup",
+     "group": "meet",
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "key",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallState>>",
+     "method": "POST",
+     "path": "/api/public/meet/calls/${encodeURIComponent(id)}/hangup",
+     "specPath": "/api/public/meet/calls/{id}/hangup",
+     "auth": [
+      "envToken"
+     ],
+     "moduleGate": "meet",
+     "throttle": "meet-signal",
+     "status": "live",
+     "summary": "Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "meet.hangup",
+      "php": "meetHangup",
+      "swift": "meetHangup",
+      "kotlin": "meetHangup"
+     }
+    },
+    {
      "name": "manifest",
      "group": null,
      "params": [],
@@ -3154,6 +3393,449 @@
     }
    ],
    "accessor": "locales"
+  },
+  {
+   "class": "MeetModule",
+   "file": "meet.ts",
+   "summary": "Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar ve cevaplar.",
+   "body": "**Oturum ister**; kullanıcı sitenin üyesi ve `meet` modülü açık olmalıdır.\nZiyaretçi tarafı oturumsuzdur ve `sdk.delivery.meet` altındadır.\n\nMasa bir sandalyedir: aynı anda bir kişi oturur ve aramayı yalnız o açar.\nWebsocket yoktur; masadaki kişi `desk()` çağrısını kısa aralıklarla\nyineler (1-2 saniye). İstek kesilirse masa kendiliğinden boşalır ve site\n\"müsait değil\" görünür. Ses ve görüntü API'den geçmez; `signal()` yalnız\nWebRTC sinyalini (teklif, cevap, ICE adayı) taşır.\n\nRetler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.",
+   "example": "await sdk.meet.sit()\n\n  let after = 0\n  const { data } = await sdk.meet.desk({ after })\n  if (data.call?.status === 'ringing') {\n    const accepted = await sdk.meet.accept(data.call.id)\n    // accepted.data.ice_servers → RTCPeerConnection\n  }\n  for (const signal of data.call?.signals ?? []) after = signal.id",
+   "methods": [
+    {
+     "name": "sit",
+     "group": null,
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetDeskState>>",
+     "method": "PUT",
+     "path": "/api/meet/desk",
+     "specPath": "/api/meet/desk",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Masaya oturur ya da süreyi uzatır. Masada başkası varsa 409 `MEET_DESK_TAKEN` döner; `SubmitError.data.seated_by` kimin oturduğunu söyler.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "sit",
+      "php": "sit",
+      "swift": "sit",
+      "kotlin": "sit"
+     }
+    },
+    {
+     "name": "leave",
+     "group": null,
+     "params": [],
+     "returns": "Promise<ApiResponse<MeetDeskState>>",
+     "method": "DELETE",
+     "path": "/api/meet/desk",
+     "specPath": "/api/meet/desk",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Masadan kalkar. Açık arama varsa `desk` nedeniyle biter.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "leave",
+      "php": "leave",
+      "swift": "leave",
+      "kotlin": "leave"
+     }
+    },
+    {
+     "name": "desk",
+     "group": null,
+     "params": [
+      {
+       "name": "params",
+       "type": "{ after?: number }",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetDeskState>>",
+     "method": "GET",
+     "path": "/api/meet/desk",
+     "specPath": "/api/meet/desk",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Masanın durumu, arama ve masaya gelen sinyaller. Masadaki kişinin her çağrısı süreyi uzatır ve görüşmede \"buradayım\" sayılır.",
+     "body": "`after`: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.",
+     "example": "",
+     "names": {
+      "js": "desk",
+      "php": "desk",
+      "swift": "desk",
+      "kotlin": "desk"
+     }
+    },
+    {
+     "name": "calls",
+     "group": null,
+     "params": [
+      {
+       "name": "params",
+       "type": "MeetLogParams",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallLog[]> &",
+     "method": "GET",
+     "path": "/api/meet/calls",
+     "specPath": "/api/meet/calls",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Arama dökümü, yeniden eskiye.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "calls",
+      "php": "calls",
+      "swift": "calls",
+      "kotlin": "calls"
+     }
+    },
+    {
+     "name": "accept",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallAccepted>>",
+     "method": "POST",
+     "path": "/api/meet/calls/${encodeURIComponent(id)}/accept",
+     "specPath": "/api/meet/calls/{id}/accept",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Çalan aramayı açar. Yanıttaki `ice_servers` bağlantı kurulurken kullanılır. Arama artık çalmıyorsa 409 `MEET_CALL_STATE`; masada değilseniz `MEET_NOT_SEATED`.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "accept",
+      "php": "accept",
+      "swift": "accept",
+      "kotlin": "accept"
+     }
+    },
+    {
+     "name": "decline",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallState>>",
+     "method": "POST",
+     "path": "/api/meet/calls/${encodeURIComponent(id)}/decline",
+     "specPath": "/api/meet/calls/{id}/decline",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Çalan aramayı reddeder. Açılmış arama reddedilmez; onun yolu `hangup()`.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "decline",
+      "php": "decline",
+      "swift": "decline",
+      "kotlin": "decline"
+     }
+    },
+    {
+     "name": "signal",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "type",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "data",
+       "type": "MeetSignalData",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetSignalReceipt>>",
+     "method": "POST",
+     "path": "/api/meet/calls/${encodeURIComponent(id)}/signals",
+     "specPath": "/api/meet/calls/{id}/signals",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Ziyaretçiye sinyal bırakır. Yalnız açılmış ya da görüşmedeki aramada. `data` JSON nesnesi ya da dizisi olmalı, gövde en çok 16 KB. Yanıttaki `id` sinyalin sıra numarasıdır.",
+     "body": "",
+     "example": "await sdk.meet.signal(callId, 'answer', { type: 'answer', sdp })",
+     "names": {
+      "js": "signal",
+      "php": "signal",
+      "swift": "signal",
+      "kotlin": "signal"
+     }
+    },
+    {
+     "name": "live",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallLive>>",
+     "method": "POST",
+     "path": "/api/meet/calls/${encodeURIComponent(id)}/live",
+     "specPath": "/api/meet/calls/{id}/live",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Görüntü bağlandı. İkinci kez çağrılırsa aynı sonucu verir.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "live",
+      "php": "live",
+      "swift": "live",
+      "kotlin": "live"
+     }
+    },
+    {
+     "name": "hangup",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "string",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetCallState>>",
+     "method": "POST",
+     "path": "/api/meet/calls/${encodeURIComponent(id)}/hangup",
+     "specPath": "/api/meet/calls/{id}/hangup",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Masadaki kişi aramayı kapatır. Zaten bitmişse ilk neden kalır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "hangup",
+      "php": "hangup",
+      "swift": "hangup",
+      "kotlin": "hangup"
+     }
+    },
+    {
+     "name": "questions",
+     "group": null,
+     "params": [
+      {
+       "name": "params",
+       "type": "MeetLogParams",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetQuestionLog[]> &",
+     "method": "GET",
+     "path": "/api/meet/questions",
+     "specPath": "/api/meet/questions",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Ziyaretçilerin sorduğu sorular, yeniden eskiye; eşleşen cevapla.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "questions",
+      "php": "questions",
+      "swift": "questions",
+      "kotlin": "questions"
+     }
+    },
+    {
+     "name": "answers",
+     "group": null,
+     "params": [
+      {
+       "name": "params",
+       "type": "{ locale?: string }",
+       "optional": true,
+       "default": "{}"
+      }
+     ],
+     "returns": "Promise< ApiResponse<MeetConsoleAnswer[]> &",
+     "method": "GET",
+     "path": "/api/meet/answers",
+     "specPath": "/api/meet/answers",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Kayıtlı cevaplar ve ses durumu. `locale` verilmezse bütün diller döner; `meta.locales` cevabı olan dilleri listeler.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "answers",
+      "php": "answers",
+      "swift": "answers",
+      "kotlin": "answers"
+     }
+    },
+    {
+     "name": "saveAnswers",
+     "group": null,
+     "params": [
+      {
+       "name": "locale",
+       "type": "string",
+       "optional": false,
+       "default": null
+      },
+      {
+       "name": "answers",
+       "type": "MeetAnswerInput[]",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetConsoleAnswer[]>>",
+     "method": "PUT",
+     "path": "/api/meet/answers",
+     "specPath": "/api/meet/answers",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Bir dilin cevap takımını DEĞİŞTİRİR: gönderilen liste o dilin yeni hâlidir, listede olmayan cevap silinir. Metni değişmeyen cevabın sesi kalır; diğerleri seslendirme kuyruğuna girer (`audio_status: 'queued'`).",
+     "body": "`locale` iki harfli dil kodudur (`tr`, `en`).",
+     "example": "await sdk.meet.saveAnswers('tr', [\n    { slug: 'merhaba', kind: 'greeting', text: 'Merhaba, nasıl yardımcı olabilirim?' },\n    { slug: 'fiyat', kind: 'answer', listed: true, question: 'Fiyatlar nedir?', keys: ['fiyat', 'ücret'], text: 'Fiyatlarımız…' },\n    { slug: 'bilmiyorum', kind: 'unknown', text: 'Bunu bilmiyorum; isterseniz arayın.' },\n  ])",
+     "names": {
+      "js": "saveAnswers",
+      "php": "saveAnswers",
+      "swift": "saveAnswers",
+      "kotlin": "saveAnswers"
+     }
+    },
+    {
+     "name": "speech",
+     "group": null,
+     "params": [
+      {
+       "name": "id",
+       "type": "number",
+       "optional": false,
+       "default": null
+      }
+     ],
+     "returns": "Promise<ApiResponse<MeetConsoleAnswer>>",
+     "method": "POST",
+     "path": "/api/meet/answers/${id}/speech",
+     "specPath": "/api/meet/answers/{id}/speech",
+     "auth": [
+      "envToken",
+      "jwt",
+      "envMember"
+     ],
+     "moduleGate": "meet",
+     "throttle": null,
+     "status": "live",
+     "summary": "Bir cevabı yeniden seslendirme kuyruğuna bırakır.",
+     "body": "",
+     "example": "",
+     "names": {
+      "js": "speech",
+      "php": "speech",
+      "swift": "speech",
+      "kotlin": "speech"
+     }
+    }
+   ],
+   "accessor": "meet"
   },
   {
    "class": "MenuModule",
