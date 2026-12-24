@@ -42,9 +42,23 @@ class ApiException extends RuntimeException
         return $this->payload;
     }
 
-    /** Alan bazlı doğrulama hataları (varsa). @return array<string,list<string>> */
+    /**
+     * Alan bazlı doğrulama hataları (varsa). Bazı yanıtlar `errors` alanında düz
+     * metin döner (ör. canlı görüşme retleri); o durumda liste boştur, metin
+     * `getMessage()` ile okunur.
+     *
+     * @return array<string,list<string>>
+     */
     public function errors(): array
     {
-        return $this->payload['errors'] ?? [];
+        $errors = $this->payload['errors'] ?? [];
+
+        return is_array($errors) ? $errors : [];
+    }
+
+    /** Hata yanıtının `data` alanı (varsa). Bazı retler durumu burada taşır. */
+    public function data(): mixed
+    {
+        return $this->payload['data'] ?? null;
     }
 }

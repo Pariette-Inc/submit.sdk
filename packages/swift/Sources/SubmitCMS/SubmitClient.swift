@@ -170,7 +170,7 @@ public actor SubmitClient {
         headers["Locale"] = locale
     }
 
-    /// Misafir sepeti kimliği.
+    /// Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder.
     public func setGuestId(_ guestId: String?) {
         if let guestId {
             headers["X-Guest-Id"] = guestId
@@ -181,16 +181,18 @@ public actor SubmitClient {
 
     // MARK: - Fiiller
 
-    public func get<T: Decodable>(_ path: String, query: [String: Any] = [:], as _: T.Type = JSONValue.self)
-        async throws -> SubmitResponse<T>
-    {
-        try await send(path, method: "GET", query: query, body: nil)
+    /// `headers`: yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`).
+    public func get<T: Decodable>(
+        _ path: String, query: [String: Any] = [:], headers: [String: String] = [:], as _: T.Type = JSONValue.self
+    ) async throws -> SubmitResponse<T> {
+        try await send(path, method: "GET", query: query, body: nil, headers: headers)
     }
 
-    public func post<T: Decodable>(_ path: String, body: [String: Any] = [:], as _: T.Type = JSONValue.self)
-        async throws -> SubmitResponse<T>
-    {
-        try await send(path, method: "POST", query: [:], body: body)
+    /// `headers`: yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`).
+    public func post<T: Decodable>(
+        _ path: String, body: [String: Any] = [:], headers: [String: String] = [:], as _: T.Type = JSONValue.self
+    ) async throws -> SubmitResponse<T> {
+        try await send(path, method: "POST", query: [:], body: body, headers: headers)
     }
 
     public func put<T: Decodable>(_ path: String, body: [String: Any] = [:], as _: T.Type = JSONValue.self)
@@ -209,6 +211,12 @@ public actor SubmitClient {
     public func raw(_ path: String, query: [String: Any] = [:]) async throws -> String {
         let (data, _) = try await perform(request(path, method: "GET", query: query, body: nil))
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// İkili gövde (ses dosyası gibi): JSON zarfı yok, baytlar olduğu gibi döner.
+    public func bytes(_ path: String, query: [String: Any] = [:], headers: [String: String] = [:]) async throws -> Data {
+        let (data, _) = try await perform(request(path, method: "GET", query: query, body: nil, headers: headers))
+        return data
     }
 
     /// Çok parçalı dosya yükleme.
@@ -246,9 +254,10 @@ public actor SubmitClient {
     // MARK: - İç işleyiş
 
     private func send<T: Decodable>(
-        _ path: String, method: String, query: [String: Any], body: [String: Any]?
+        _ path: String, method: String, query: [String: Any], body: [String: Any]?, headers: [String: String] = [:]
     ) async throws -> SubmitResponse<T> {
-        let (data, _) = try await perform(try request(path, method: method, query: query, body: body))
+        let (data, _) = try await perform(
+            try request(path, method: method, query: query, body: body, headers: headers))
         return try decode(data)
     }
 
@@ -260,9 +269,9 @@ public actor SubmitClient {
         }
     }
 
-    private func request(_ path: String, method: String, query: [String: Any], body: [String: Any]?)
-        throws -> URLRequest
-    {
+    private func request(
+        _ path: String, method: String, query: [String: Any], body: [String: Any]?, headers extra: [String: String] = [:]
+    ) throws -> URLRequest {
         var components = URLComponents(
             url: baseURL.appendingPathComponent(path.hasPrefix("/") ? String(path.dropFirst()) : path),
             resolvingAgainstBaseURL: false
@@ -277,6 +286,8 @@ public actor SubmitClient {
         req.httpMethod = method
 
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
+        // İsteğe özel başlıklar ortak başlıkların üstüne yazılır.
+        for (key, value) in extra { req.setValue(value, forHTTPHeaderField: key) }
         if let authToken { req.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization") }
 
         if let body {

@@ -254,6 +254,102 @@ final class Delivery extends Module
         );
     }
 
+    // ── Canlı görüşme (ziyaretçi tarafı) ──────────────────────────────────
+    //
+    // Oturum GEREKMEZ, yalnız site token'ı; sitede `meet` modülü açık olmalıdır.
+    // Masa tarafı (aramayı açan kişi) `$sdk->meet` altındadır.
+    //
+    // Cevaplar `Locale` başlığındaki dilde döner (`setLocale()`). Ziyaretçiyi
+    // kayıtlarda ayırt etmek isterseniz `setGuestId()` verin; zorunlu değildir.
+    //
+    // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
+    // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
+    // Retler ApiException fırlatır; `errorCode()` `MEET_*` kodunu verir.
+
+    /** Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular. */
+    public function meetInfo(): mixed
+    {
+        return $this->client->get('/api/public/meet');
+    }
+
+    /**
+     * Soruya karşılık gelen hazır cevap. Cevap üretilmez: panelde girilenlerden
+     * biri seçilir, eşleşme yoksa "bilmiyorum" cevabı döner. Sitede hiç cevap
+     * tanımlı değilse 404 `MEET_NO_ANSWERS`.
+     *
+     * `$question` en çok 300 karakter. Dakikada en çok 30 soru.
+     */
+    public function meetAsk(string $question): mixed
+    {
+        return $this->client->post('/api/public/meet/ask', ['question' => $question]);
+    }
+
+    /**
+     * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
+     * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
+     */
+    public function meetAnswerAudio(int $id): string
+    {
+        return $this->client->raw('/api/public/meet/answers/' . $id . '/audio');
+    }
+
+    /**
+     * Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`
+     * bir daha gösterilmez. Masa boşsa 409 `MEET_DESK_AWAY`, hat doluysa
+     * `MEET_BUSY`. 10 dakikada en çok 6 arama.
+     */
+    public function meetStartCall(): mixed
+    {
+        return $this->client->post('/api/public/meet/calls');
+    }
+
+    /**
+     * Aramanın durumu (`status`, `reason`) ve ziyaretçiye gelen sinyaller.
+     *
+     * Websocket yoktur: kısa aralıklarla yinelenir (1-2 saniye; arama başına
+     * dakikada en çok 180 okuma). Her okuma "buradayım" sayılır; çalarken
+     * yaklaşık 10, görüşmede 15 saniye okuma gelmezse arama biter.
+     *
+     * `$after`: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.
+     * Anahtar yanlışsa 404 `MEET_NOT_FOUND`.
+     */
+    public function meetCall(string $id, string $key, int $after = 0): mixed
+    {
+        return $this->client->get(
+            '/api/public/meet/calls/' . $this->seg($id),
+            ['after' => $after],
+            [Meet::KEY_HEADER => $key]
+        );
+    }
+
+    /**
+     * Masaya sinyal bırakır (WebRTC teklifi, cevabı, ICE adayı). Yalnız açılmış
+     * ya da görüşmedeki aramada; değilse 409 `MEET_CALL_STATE`.
+     *
+     * `$data` JSON nesnesi ya da dizisi olarak gider (düz metin 422 döner),
+     * gövde en çok 16 KB. Yanıttaki `id` sinyalin sıra numarasıdır.
+     *
+     * @param array<mixed> $data
+     */
+    public function meetSignal(string $id, string $key, string $type, array $data): mixed
+    {
+        return $this->client->post(
+            '/api/public/meet/calls/' . $this->seg($id) . '/signals',
+            ['type' => $type, 'data' => $data],
+            [Meet::KEY_HEADER => $key]
+        );
+    }
+
+    /** Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır. */
+    public function meetHangup(string $id, string $key): mixed
+    {
+        return $this->client->post(
+            '/api/public/meet/calls/' . $this->seg($id) . '/hangup',
+            [],
+            [Meet::KEY_HEADER => $key]
+        );
+    }
+
     /**
      * Sitemap adresi. XML olduğu için ayrıştırılmaz — Search Console'a verin
      * ya da `robots.txt`'e yazın. Token sorguda taşınır ki başlık ekleyemeyen

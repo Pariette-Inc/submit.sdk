@@ -32,6 +32,8 @@ import Foundation
 /// | Sipariş yönetimi | `orders` | token + oturum + `orders` modülü |
 /// | Müşteri kendi sitesini yönetiyor | `platform` | token + oturum + üyelik |
 /// | Bayi paneli | `partner` | partner oturumu |
+/// | Canlı görüşme masası | `meet` | token + oturum + `meet` modülü |
+/// | Uygulamada soru sorma / arama | `delivery` | site token'ı |
 public struct SubmitCMS: Sendable {
     /// Alt seviye HTTP istemcisi — başlık ve oturum denetimi için.
     public let client: SubmitClient
@@ -49,6 +51,8 @@ public struct SubmitCMS: Sendable {
     public let tickets: TicketsModule
     /// Rezervasyon yönetimi (panel tarafı; talep gönderimi `delivery`de).
     public let reservations: ReservationsModule
+    /// Canlı görüşme masası (panel tarafı; ziyaretçi tarafı `delivery`de).
+    public let meet: MeetModule
 
     public let cart: CartModule
     public let shopping: ShoppingModule
@@ -84,6 +88,7 @@ public struct SubmitCMS: Sendable {
         menus = MenusModule(client: client)
         tickets = TicketsModule(client: client)
         reservations = ReservationsModule(client: client)
+        meet = MeetModule(client: client)
 
         cart = CartModule(client: client)
         shopping = ShoppingModule(client: client)
@@ -116,7 +121,7 @@ public struct SubmitCMS: Sendable {
         await client.setLocale(locale)
     }
 
-    /// Misafir sepeti kimliği.
+    /// Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder.
     public func setGuestId(_ guestId: String?) async {
         await client.setGuestId(guestId)
     }

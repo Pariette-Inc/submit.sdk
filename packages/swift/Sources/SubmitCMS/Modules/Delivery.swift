@@ -173,6 +173,74 @@ public struct DeliveryModule: Sendable {
         try await client.post("/api/public/reservations/\(esc(typeCode))/\(esc(slug))", body: payload)
     }
 
+    // MARK: - Canlı görüşme (ziyaretçi tarafı)
+    //
+    // Oturum GEREKMEZ, yalnız site token'ı; sitede `meet` modülü açık olmalıdır.
+    // Masa tarafı (aramayı açan kişi) `sdk.meet` altındadır.
+    //
+    // Cevaplar `Locale` başlığındaki dilde döner (`setLocale`). Ziyaretçiyi
+    // kayıtlarda ayırt etmek isterseniz `setGuestId` verin; zorunlu değildir.
+    //
+    // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
+    // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
+    // Retler `SubmitError.api` fırlatır; `code` alanı `MEET_*` kodunu verir.
+
+    /// Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular.
+    public func meetInfo() async throws -> SubmitResponse<JSONValue> {
+        try await client.get("/api/public/meet")
+    }
+
+    /// Soruya karşılık gelen hazır cevap. Cevap üretilmez: panelde girilenlerden
+    /// biri seçilir, eşleşme yoksa "bilmiyorum" cevabı döner. Sitede hiç cevap
+    /// tanımlı değilse 404 `MEET_NO_ANSWERS`.
+    ///
+    /// `question` en çok 300 karakter. Dakikada en çok 30 soru.
+    public func meetAsk(_ question: String) async throws -> SubmitResponse<JSONValue> {
+        try await client.post("/api/public/meet/ask", body: ["question": question])
+    }
+
+    /// Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
+    /// hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
+    public func meetAnswerAudio(_ id: Int) async throws -> Data {
+        try await client.bytes("/api/public/meet/answers/\(id)/audio")
+    }
+
+    /// Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`
+    /// bir daha gösterilmez. Masa boşsa 409 `MEET_DESK_AWAY`, hat doluysa
+    /// `MEET_BUSY`. 10 dakikada en çok 6 arama.
+    public func meetStartCall() async throws -> SubmitResponse<JSONValue> {
+        try await client.post("/api/public/meet/calls")
+    }
+
+    /// Aramanın durumu (`status`, `reason`) ve ziyaretçiye gelen sinyaller.
+    ///
+    /// Websocket yoktur: kısa aralıklarla yinelenir (1-2 saniye; arama başına
+    /// dakikada en çok 180 okuma). Her okuma "buradayım" sayılır; çalarken
+    /// yaklaşık 10, görüşmede 15 saniye okuma gelmezse arama biter.
+    ///
+    /// `after`: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.
+    /// Anahtar yanlışsa 404 `MEET_NOT_FOUND`.
+    public func meetCall(_ id: String, key: String, after: Int = 0) async throws -> SubmitResponse<JSONValue> {
+        try await client.get("/api/public/meet/calls/\(esc(id))", query: ["after": after], headers: [MeetModule.keyHeader: key])
+    }
+
+    /// Masaya sinyal bırakır (WebRTC teklifi, cevabı, ICE adayı). Yalnız açılmış
+    /// ya da görüşmedeki aramada; değilse 409 `MEET_CALL_STATE`.
+    ///
+    /// `data` JSON nesnesi olarak gider, gövde en çok 16 KB. Yanıttaki `id`
+    /// sinyalin sıra numarasıdır.
+    @discardableResult
+    public func meetSignal(_ id: String, key: String, type: String, data: [String: Any]) async throws -> SubmitResponse<JSONValue> {
+        try await client.post(
+            "/api/public/meet/calls/\(esc(id))/signals", body: ["type": type, "data": data], headers: [MeetModule.keyHeader: key])
+    }
+
+    /// Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır.
+    @discardableResult
+    public func meetHangup(_ id: String, key: String) async throws -> SubmitResponse<JSONValue> {
+        try await client.post("/api/public/meet/calls/\(esc(id))/hangup", headers: [MeetModule.keyHeader: key])
+    }
+
     /// Sitemap adresi. XML olduğu için ayrıştırılmaz.
     public func sitemapURL(envToken: String) -> URL {
         var components = URLComponents(url: client.baseURL.appendingPathComponent("api/public/sitemap.xml"), resolvingAgainstBaseURL: false)!

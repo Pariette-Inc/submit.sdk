@@ -163,6 +163,15 @@ export interface BatchItem {
   query?: Record<string, unknown>
 }
 
+/** Tek isteğe özel ayarlar. */
+export interface RequestOptions {
+  /**
+   * Yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`). Başlık verilen GET
+   * toplu okumaya girmez ve tekilleştirilmez: toplu istek parçaya özel başlık taşımaz.
+   */
+  headers?: Record<string, string>
+}
+
 interface QueuedGet {
   path: string
   query: Record<string, unknown>
@@ -582,9 +591,13 @@ export class SubmitClient {
   async get<T>(
     url: string,
     params?: Record<string, unknown> | object,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: RequestOptions
   ): Promise<T> {
     if (this.mockMode) return this.mockResponse<T>('GET', url, undefined, params)
+
+    // İsteğe özel başlık: tek başına gider (bkz. RequestOptions.headers).
+    if (options?.headers) return this.singleGet<T>(url, params, signal, options.headers)
 
     const cacheKey = `${url}:${JSON.stringify(params ?? {})}`
 
@@ -623,10 +636,49 @@ export class SubmitClient {
 
   // ── Toplu okuma iç işleri ──
 
-  private singleGet<T>(url: string, params?: Record<string, unknown> | object, signal?: AbortSignal): Promise<T> {
-    return this.retryRequest(() => this.http.get<T>(url, { params, signal }), 'get').then(
+  private singleGet<T>(
+    url: string,
+    params?: Record<string, unknown> | object,
+    signal?: AbortSignal,
+    headers?: Record<string, string>
+  ): Promise<T> {
+    return this.retryRequest(() => this.http.get<T>(url, { params, signal, headers }), 'get').then(
       (response) => response.data
     )
+  }
+
+  /**
+   * İkili gövde okur (ses dosyası gibi): JSON zarfı yok, baytlar olduğu gibi döner.
+   * Toplu okumaya girmez. Hata yanıtı yine `SubmitError` olur.
+   *
+   * @example
+   *   const bytes = await client.bytes(`/api/public/meet/answers/${id}/audio`)
+   */
+  async bytes(
+    url: string,
+    params?: Record<string, unknown> | object,
+    signal?: AbortSignal,
+    options?: RequestOptions
+  ): Promise<ArrayBuffer> {
+    if (this.mockMode) {
+      this.mockResponse('GET', url, undefined, params)
+      return new ArrayBuffer(0)
+    }
+
+    const data = await this.retryRequest(
+      () =>
+        this.http.get<ArrayBuffer | Uint8Array>(url, {
+          params,
+          signal,
+          headers: options?.headers,
+          responseType: 'arraybuffer',
+        }),
+      'get'
+    ).then((response) => response.data)
+
+    // Node'da gövde Buffer gelir; her ortamda düz ArrayBuffer döndürülür.
+    if (data instanceof ArrayBuffer) return data
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
   }
 
   private isBatchable(url: string): boolean {
@@ -691,15 +743,7 @@ export class SubmitClient {
       } else if (result.status >= 200 && result.status < 300) {
         item.resolve(result.body)
       } else {
-        const body = (result.body ?? {}) as Record<string, unknown>
-        const nested = body['error'] as Record<string, unknown> | undefined
-        item.reject(
-          new SubmitError(
-            (body['message'] as string) ?? (nested?.['message'] as string) ?? `HTTP ${result.status}`,
-            result.status,
-            body['errors'] as Record<string, string[]> | undefined
-          )
-        )
+        item.reject(SubmitError.fromBody(result.body, result.status, `HTTP ${result.status}`))
       }
     })
   }
@@ -708,11 +752,12 @@ export class SubmitClient {
   async post<T>(
     url: string,
     data?: Record<string, unknown> | object,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: RequestOptions
   ): Promise<T> {
     if (this.mockMode) return this.mockResponse<T>('POST', url, data)
     return this.retryRequest(async () => {
-      const response = await this.http.post<T>(url, data, { signal })
+      const response = await this.http.post<T>(url, data, { signal, headers: options?.headers })
       return response.data
     }, 'post')
   }
@@ -904,12 +949,7 @@ export class SubmitClient {
 
   private normalizeError(error: AxiosError): SubmitError {
     if (error.response) {
-      const data = error.response.data as Record<string, unknown> | undefined
-      return new SubmitError(
-        (data?.['message'] as string) ?? error.message,
-        error.response.status,
-        data?.['errors'] as Record<string, string[]> | undefined
-      )
+      return SubmitError.fromBody(error.response.data, error.response.status, error.message)
     }
 
     // Network error (no response)
