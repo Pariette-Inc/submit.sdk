@@ -108,7 +108,8 @@ $sdk->setGuestId($guestId);                                   // isteğe bağlı
 
 $info = $sdk->delivery->meetInfo();                           // available, locale, greeting, questions
 $answer = $sdk->delivery->meetAsk('Fiyatlar nedir?');
-$bytes = $sdk->delivery->meetAnswerAudio($answer['data']['id']);   // ham bayt (audio.mime)
+$audio = $answer['data']['audio'];                            // ses hazır değilse null
+$bytes = $sdk->delivery->meetAnswerAudio($answer['data']['id'], $audio['url']);   // ham bayt ($audio['mime'])
 
 $call = $sdk->delivery->meetStartCall()['data'];              // id, key, status, ring_timeout, ice_servers
 $sdk->delivery->meetSignal($call['id'], $call['key'], 'offer', ['type' => 'offer', 'sdp' => $sdp]);

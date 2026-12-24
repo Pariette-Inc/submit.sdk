@@ -123,7 +123,32 @@ class MeetTest {
         val bytes = sdk.delivery.meetAnswerAudio(12)
 
         assertContentEquals(audio, bytes)
-        assertEquals("GET /api/public/meet/answers/12/audio", line(server.takeRequest()))
+        val request = server.takeRequest()
+        assertEquals("GET /api/public/meet/answers/12/audio", line(request))
+        assertNull(request.requestUrl!!.query)
+    }
+
+    @Test
+    fun `sesin surumu cevaptaki adresten alinir`() = runBlocking {
+        replies["/api/public/meet/answers/12/audio"] = {
+            MockResponse().setHeader("Content-Type", "audio/mpeg").setBody(Buffer().write(audio))
+        }
+
+        // Adresin sunucusu bilerek başka: SDK ondan yalnız `v` değerini okur.
+        sdk.delivery.meetAnswerAudio(12, "https://example.com/api/public/meet/answers/12/audio?v=0a1b2c3d4e5f")
+        sdk.delivery.meetAnswerAudio(12, "https://example.com/api/public/meet/answers/12/audio")
+
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals("GET /api/public/meet/answers/12/audio", line(first))
+        assertEquals(server.port, first.requestUrl!!.port)
+        assertEquals("v=0a1b2c3d4e5f", first.requestUrl!!.query)
+        assertNull(second.requestUrl!!.query)
+
+        assertEquals("abc-1.2_3~", Meet.audioVersion("/x/audio?a=1&v=abc-1.2_3~"))
+        assertEquals("a", Meet.audioVersion("/x/audio?v=a%20b"))
+        assertNull(Meet.audioVersion("/x/audio?dev=1"))
+        assertNull(Meet.audioVersion(null))
     }
 
     @Test

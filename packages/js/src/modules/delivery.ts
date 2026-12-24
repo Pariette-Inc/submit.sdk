@@ -2,7 +2,7 @@ import { BaseModule } from './base'
 import type { ApiResponse } from '../types/common'
 import type { RecordListParams, SubmitRecord, PageMeta } from './records'
 import type { BatchItem, BatchItemResult } from '../client'
-import { MEET_KEY_HEADER } from './meet'
+import { MEET_KEY_HEADER, meetAudioVersion } from './meet'
 import type {
   MeetAnswer,
   MeetCallCreated,
@@ -414,12 +414,18 @@ export class DeliveryModule extends BaseModule {
      * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
      * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten `null` gelir.
      *
+     * `url`: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve
+     * adresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK
+     * adresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
+     *
      * @example
-     *   const bytes = await sdk.delivery.meet.answerAudio(answer.id)
+     *   const bytes = await sdk.delivery.meet.answerAudio(answer.id, answer.audio.url)
      *   const buffer = await audioContext.decodeAudioData(bytes)
      */
-    answerAudio: (id: number): Promise<ArrayBuffer> =>
-      this.client.bytes(`/api/public/meet/answers/${id}/audio`),
+    answerAudio: (id: number, url?: string | null): Promise<ArrayBuffer> => {
+      const v = meetAudioVersion(url)
+      return this.client.bytes(`/api/public/meet/answers/${id}/audio`, v ? { v } : undefined)
+    },
 
     /**
      * Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`

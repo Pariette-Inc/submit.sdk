@@ -7,7 +7,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { SubmitCms, SubmitError, MEET_KEY_HEADER } from '../dist/index.mjs'
+import { SubmitCms, SubmitError, MEET_KEY_HEADER, meetAudioVersion } from '../dist/index.mjs'
 
 const CALL_ID = '6f1c1c9e-0000-4000-8000-000000000001'
 const KEY = 'test-call-key'
@@ -147,6 +147,24 @@ test('cevabın sesi bayt olarak, bozulmadan döner ve toplu isteğe girmez', asy
   assert.deepEqual([...new Uint8Array(bytes)], [...AUDIO])
   assert.ok(seen.some((r) => r.method === 'GET' && r.path === '/api/public/meet/answers/12/audio'))
   assert.ok(seen.every((r) => r.path !== '/api/public/batch'))
+})
+
+test('sesin sürümü cevaptaki adresten alınır; istek SDK adresine gider', async () => {
+  seen.length = 0
+  const cms = sdk()
+  // Adresin sunucusu bilerek başka: SDK ondan yalnız `v` değerini okur.
+  await cms.delivery.meet.answerAudio(12, 'https://example.com/api/public/meet/answers/12/audio?v=0a1b2c3d4e5f')
+  await cms.delivery.meet.answerAudio(12, 'https://example.com/api/public/meet/answers/12/audio')
+  await cms.delivery.meet.answerAudio(12, null)
+
+  const audio = seen.filter((r) => r.path === '/api/public/meet/answers/12/audio')
+  assert.equal(audio.length, 3)
+  assert.deepEqual(audio.map((r) => r.query), [{ v: '0a1b2c3d4e5f' }, {}, {}])
+
+  assert.equal(meetAudioVersion('/x/audio?a=1&v=abc-1.2_3~'), 'abc-1.2_3~')
+  assert.equal(meetAudioVersion('/x/audio?v=a%20b'), 'a')
+  assert.equal(meetAudioVersion('/x/audio?dev=1'), undefined)
+  assert.equal(meetAudioVersion(undefined), undefined)
 })
 
 test('ses hazır değilken ret kodu okunur (gövde bayt istense de)', async () => {

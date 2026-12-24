@@ -177,8 +177,13 @@ class Delivery(private val client: SubmitClient) {
     /**
      * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
      * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
+     *
+     * [url]: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve
+     * adresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK
+     * adresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
      */
-    suspend fun meetAnswerAudio(id: Int): ByteArray = client.bytes("/api/public/meet/answers/$id/audio")
+    suspend fun meetAnswerAudio(id: Int, url: String? = null): ByteArray =
+        client.bytes("/api/public/meet/answers/$id/audio", mapOf("v" to Meet.audioVersion(url)))
 
     /**
      * Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`

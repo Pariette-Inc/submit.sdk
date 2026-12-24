@@ -42,6 +42,15 @@ public struct MeetModule: Sendable {
     /// Aramanın anahtarını taşıyan başlık. Anahtar arama başlatılırken bir kez verilir.
     public static let keyHeader = "X-Meet-Key"
 
+    /// Cevaptaki `audio.url` adresinden sesin sürümünü (`v`) okur; yoksa nil.
+    public static func audioVersion(in url: String?) -> String? {
+        guard let url, let items = URLComponents(string: url)?.queryItems else { return nil }
+        guard let value = items.first(where: { $0.name == "v" })?.value, !value.isEmpty else { return nil }
+        // Yalnız adreste kaçış gerektirmeyen karakterler: beklenmeyen değer gönderilmez.
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-")
+        return value.unicodeScalars.allSatisfy(allowed.contains) ? value : nil
+    }
+
     let client: SubmitClient
 
     /// Masaya oturur ya da süreyi uzatır. Masada başkası varsa 409 `MEET_DESK_TAKEN`.

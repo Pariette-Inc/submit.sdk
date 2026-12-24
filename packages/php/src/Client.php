@@ -214,9 +214,9 @@ final class Client
      * Ham yanıt gövdesi — JSON zarfına sarılmayan uçlar için (`llms.txt` gibi).
      * Baytlar olduğu gibi döner; ikili gövde (ses dosyası) de böyle okunur.
      */
-    public function raw(string $path): string
+    public function raw(string $path, array $query = []): string
     {
-        $response = $this->send('GET', $path, []);
+        $response = $this->send('GET', $path, ['query' => $this->flattenQuery($query)]);
 
         return (string) $response->getBody();
     }

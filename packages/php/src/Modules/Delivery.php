@@ -287,10 +287,19 @@ final class Delivery extends Module
     /**
      * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
      * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
+     *
+     * `$url`: cevaptaki `audio.url`. Yanıt uzun süre önbelleklenir; adresteki
+     * sürüm (`v`) metin değişince eski sesin gelmesini önler. SDK adresten
+     * yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
      */
-    public function meetAnswerAudio(int $id): string
+    public function meetAnswerAudio(int $id, ?string $url = null): string
     {
-        return $this->client->raw('/api/public/meet/answers/' . $id . '/audio');
+        $query = [];
+        if ($url !== null && preg_match('/[?&]v=([A-Za-z0-9._~-]+)/', $url, $match) === 1) {
+            $query['v'] = $match[1];
+        }
+
+        return $this->client->raw('/api/public/meet/answers/' . $id . '/audio', $query);
     }
 
     /**

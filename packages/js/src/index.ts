@@ -59,7 +59,7 @@ export type {
   ReservationCheckResult,
 } from './modules/reservations'
 
-export { MeetModule, MEET_KEY_HEADER } from './modules/meet'
+export { MeetModule, MEET_KEY_HEADER, meetAudioVersion } from './modules/meet'
 export type {
   MeetErrorCode,
   MeetCallStatus,

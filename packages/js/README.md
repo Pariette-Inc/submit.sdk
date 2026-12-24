@@ -100,7 +100,7 @@ sdk.setGuestId(guestId)                                   // isteğe bağlı: ka
 const { data: info } = await sdk.delivery.meet.info()     // { available, locale, greeting, questions }
 const { data: answer } = await sdk.delivery.meet.ask('Fiyatlar nedir?')
 if (answer.audio) {
-  const bytes = await sdk.delivery.meet.answerAudio(answer.id)   // ArrayBuffer (answer.audio.mime)
+  const bytes = await sdk.delivery.meet.answerAudio(answer.id, answer.audio.url)   // ArrayBuffer (answer.audio.mime)
 }
 
 const { data: call } = await sdk.delivery.meet.startCall()       // { id, key, status, ring_timeout, ice_servers }

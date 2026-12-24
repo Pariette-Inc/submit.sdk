@@ -201,8 +201,14 @@ public struct DeliveryModule: Sendable {
 
     /// Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
     /// hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
-    public func meetAnswerAudio(_ id: Int) async throws -> Data {
-        try await client.bytes("/api/public/meet/answers/\(id)/audio")
+    ///
+    /// `url`: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve
+    /// adresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK
+    /// adresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
+    public func meetAnswerAudio(_ id: Int, url: String? = nil) async throws -> Data {
+        var query: [String: Any] = [:]
+        if let version = MeetModule.audioVersion(in: url) { query["v"] = version }
+        return try await client.bytes("/api/public/meet/answers/\(id)/audio", query: query)
     }
 
     /// Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`

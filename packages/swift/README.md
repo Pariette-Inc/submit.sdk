@@ -99,7 +99,7 @@ await sdk.setGuestId(guestId)                                  // isteğe bağl�
 
 let info = try await sdk.delivery.meetInfo()                   // available, locale, greeting, questions
 let answer = try await sdk.delivery.meetAsk("Fiyatlar nedir?")
-let audio: Data = try await sdk.delivery.meetAnswerAudio(answerId)   // ham bayt (audio.mime)
+let audio: Data = try await sdk.delivery.meetAnswerAudio(answerId, url: audioUrl)   // ham bayt; audioUrl = audio.url
 
 let call = try await sdk.delivery.meetStartCall()              // id, key, status, ring_timeout, ice_servers
 try await sdk.delivery.meetSignal(id, key: key, type: "offer", data: ["type": "offer", "sdp": sdp])

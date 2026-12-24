@@ -47,6 +47,11 @@ class Meet(private val client: SubmitClient) {
     companion object {
         /** Aramanın anahtarını taşıyan başlık. Anahtar arama başlatılırken bir kez verilir. */
         const val KEY_HEADER = "X-Meet-Key"
+
+        private val AUDIO_VERSION = Regex("[?&]v=([A-Za-z0-9._~-]+)")
+
+        /** Cevaptaki `audio.url` adresinden sesin sürümünü (`v`) okur; yoksa null. */
+        fun audioVersion(url: String?): String? = url?.let { AUDIO_VERSION.find(it)?.groupValues?.get(1) }
     }
 
     /** Masaya oturur ya da süreyi uzatır. Masada başkası varsa 409 `MEET_DESK_TAKEN`. */

@@ -90,6 +90,14 @@ export interface MeetCallState {
   reason: MeetCallReason | null
 }
 
+/**
+ * Cevaptaki `audio.url` adresinden sesin sürümünü (`v`) okur. Ses yanıtı uzun
+ * süre önbelleklenir; sürüm dosyayla birlikte değişir ve eski sesin çalmasını önler.
+ */
+export function meetAudioVersion(url?: string | null): string | undefined {
+  return url ? (/[?&]v=([A-Za-z0-9._~-]+)/.exec(url)?.[1] ?? undefined) : undefined
+}
+
 /** Ziyaretçinin okuduğu arama: durum ve ziyaretçiye gelen sinyaller. */
 export interface MeetCallRead extends MeetCallState {
   signals: MeetSignal[]

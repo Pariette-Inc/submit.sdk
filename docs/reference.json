@@ -3034,6 +3034,12 @@
        "type": "number",
        "optional": false,
        "default": null
+      },
+      {
+       "name": "url",
+       "type": "string | null",
+       "optional": true,
+       "default": null
       }
      ],
      "returns": "Promise<ArrayBuffer>",
@@ -3047,8 +3053,8 @@
      "throttle": "meet-read",
      "status": "live",
      "summary": "Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten `null` gelir.",
-     "body": "",
-     "example": "const bytes = await sdk.delivery.meet.answerAudio(answer.id)\n  const buffer = await audioContext.decodeAudioData(bytes)",
+     "body": "`url`: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve\nadresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK\nadresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.",
+     "example": "const bytes = await sdk.delivery.meet.answerAudio(answer.id, answer.audio.url)\n  const buffer = await audioContext.decodeAudioData(bytes)",
      "names": {
       "js": "meet.answerAudio",
       "php": "meetAnswerAudio",

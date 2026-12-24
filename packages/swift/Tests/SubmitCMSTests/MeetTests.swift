@@ -170,6 +170,27 @@ final class MeetTests: XCTestCase {
 
         XCTAssertEqual(bytes, audio)
         XCTAssertEqual(StubProtocol.seen.map { "\($0.method) \($0.path)" }, ["GET /api/public/meet/answers/12/audio"])
+        XCTAssertNil(StubProtocol.seen[0].query)
+    }
+
+    func testAnswerAudioSendsVersionFromAnswerUrl() async throws {
+        StubProtocol.reset(replies: [
+            "/api/public/meet/answers/12/audio": .init(body: Data([0x01]), contentType: "audio/mpeg")
+        ])
+        let sdk = makeSDK()
+
+        // Adresin sunucusu bilerek başka: SDK ondan yalnız `v` değerini okur.
+        _ = try await sdk.delivery.meetAnswerAudio(12, url: "https://example.com/api/public/meet/answers/12/audio?v=0a1b2c3d4e5f")
+        _ = try await sdk.delivery.meetAnswerAudio(12, url: "https://example.com/api/public/meet/answers/12/audio")
+
+        XCTAssertEqual(StubProtocol.seen.map(\.path), Array(repeating: "/api/public/meet/answers/12/audio", count: 2))
+        XCTAssertEqual(StubProtocol.seen[0].query, "v=0a1b2c3d4e5f")
+        XCTAssertNil(StubProtocol.seen[1].query)
+
+        XCTAssertEqual(MeetModule.audioVersion(in: "/x/audio?a=1&v=abc-1.2_3~"), "abc-1.2_3~")
+        XCTAssertNil(MeetModule.audioVersion(in: "/x/audio?v=a%20b"))
+        XCTAssertNil(MeetModule.audioVersion(in: "/x/audio?dev=1"))
+        XCTAssertNil(MeetModule.audioVersion(in: nil))
     }
 
     func testRefusalSurfacesMachineCode() async throws {
