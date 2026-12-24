@@ -41,7 +41,10 @@ for (const r of JSON.parse(raw)) {
 
   const auth = []
   if (mw.includes('CheckApiToken')) auth.push('envToken')
-  if (mw.some((m) => m.includes('Authenticate:api'))) auth.push('jwt')
+  // Koruma listesi birden çok olabilir (`Authenticate:oauth,api`): içinde `api` varsa
+  // uç oturum JWT'sini kabul eder. Yalnız `Authenticate:api` aranırsa bu uçlar
+  // spec'te oturumsuz görünür.
+  if (mw.some((m) => /Authenticate:(?:[^,]+,)*api(?:,|$)/.test(m))) auth.push('jwt')
   if (mw.includes('EnsureEnvMembership')) auth.push('envMember')
   if (mw.includes('BossMiddleware')) auth.push('boss')
   if (mw.includes('SuperAdminMiddleware')) auth.push('superAdmin')

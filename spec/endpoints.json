@@ -2,12 +2,12 @@
  "$comment": "submit.api'nin gerçek rota tablosundan üretildi (php artisan route:list). Elle düzenlemeyin — `pnpm spec:generate` ile yenileyin.",
  "source": {
   "repo": "submit.api",
-  "branch": "HEAD",
-  "commit": "759cfed"
+  "branch": "test",
+  "commit": "f53a95c"
  },
  "counts": {
-  "total": 520,
-  "live": 320,
+  "total": 543,
+  "live": 343,
   "retired": 200
  },
  "authLegend": {
@@ -2185,6 +2185,184 @@
    "reason": "PANEL_RETIRED — eski sahip-yönetim paneli (karar 2026-07-30). Yerine: schema/records, menus, platform/my, commerce."
   },
   {
+   "method": "POST",
+   "path": "/api/mcp/submitcms",
+   "controller": "SubmitCmsMcpController@handleMcp",
+   "auth": [],
+   "moduleGate": null,
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/answers",
+   "controller": "Meet\\MeetAnswerController@index",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/meet/answers",
+   "controller": "Meet\\MeetAnswerController@update",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/answers/{id}/speech",
+   "controller": "Meet\\MeetAnswerController@speech",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/calls",
+   "controller": "Meet\\MeetLogController@calls",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calls/{id}/accept",
+   "controller": "Meet\\MeetDeskController@accept",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calls/{id}/decline",
+   "controller": "Meet\\MeetDeskController@decline",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calls/{id}/hangup",
+   "controller": "Meet\\MeetDeskController@hangup",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calls/{id}/live",
+   "controller": "Meet\\MeetDeskController@live",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/meet/calls/{id}/signals",
+   "controller": "Meet\\MeetDeskController@signal",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/meet/desk",
+   "controller": "Meet\\MeetDeskController@leave",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/desk",
+   "controller": "Meet\\MeetDeskController@show",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/meet/desk",
+   "controller": "Meet\\MeetDeskController@sit",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/meet/questions",
+   "controller": "Meet\\MeetLogController@questions",
+   "auth": [
+    "envToken",
+    "jwt",
+    "envMember"
+   ],
+   "moduleGate": "meet",
+   "throttle": null,
+   "status": "live"
+  },
+  {
    "method": "GET",
    "path": "/api/menus",
    "controller": "Menu\\MenuController@index",
@@ -2543,6 +2721,30 @@
    "status": "retired",
    "httpStatus": 410,
    "reason": "PANEL_RETIRED — eski sahip-yönetim paneli (karar 2026-07-30). Yerine: schema/records, menus, platform/my, commerce."
+  },
+  {
+   "method": "GET",
+   "path": "/api/oauth/connections",
+   "controller": "OAuthController@connections",
+   "auth": [
+    "envToken",
+    "jwt"
+   ],
+   "moduleGate": null,
+   "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/oauth/connections/{grantId}",
+   "controller": "OAuthController@revokeConnection",
+   "auth": [
+    "envToken",
+    "jwt"
+   ],
+   "moduleGate": null,
+   "throttle": null,
+   "status": "live"
   },
   {
    "method": "GET",
@@ -4357,6 +4559,83 @@
    ],
    "moduleGate": null,
    "throttle": null,
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/meet",
+   "controller": "Meet\\PublicMeetController@show",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-read",
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/meet/answers/{id}/audio",
+   "controller": "Meet\\PublicMeetController@audio",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-read",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/public/meet/ask",
+   "controller": "Meet\\PublicMeetController@ask",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-ask",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/public/meet/calls",
+   "controller": "Meet\\PublicMeetController@call",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-call",
+   "status": "live"
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/meet/calls/{id}",
+   "controller": "Meet\\PublicMeetController@callShow",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-poll",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/public/meet/calls/{id}/hangup",
+   "controller": "Meet\\PublicMeetController@callHangup",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-signal",
+   "status": "live"
+  },
+  {
+   "method": "POST",
+   "path": "/api/public/meet/calls/{id}/signals",
+   "controller": "Meet\\PublicMeetController@callSignal",
+   "auth": [
+    "envToken"
+   ],
+   "moduleGate": "meet",
+   "throttle": "meet-signal",
    "status": "live"
   },
   {
