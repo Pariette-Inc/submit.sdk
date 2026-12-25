@@ -97,10 +97,57 @@ export interface ListParams {
 export class SubmitError extends Error {
   constructor(
     message: string,
+    /** HTTP durum kodu; ağ hatasında 0. */
     public code: number,
-    public errors?: Record<string, string[]>
+    public errors?: Record<string, string[]>,
+    /**
+     * Backend'in makine kodu (`error.code`): `MODULE_DISABLED`, `MEET_BUSY` gibi.
+     * Mesaj değişebilir, kod değişmez; dallanırken bunu kullanın.
+     */
+    public errorCode?: string,
+    /** Hata yanıtının `data` alanı (varsa). Bazı retler durumu burada taşır. */
+    public data?: unknown
   ) {
     super(message)
     this.name = 'SubmitError'
   }
+
+  /**
+   * Hata yanıtının gövdesinden `SubmitError` kurar.
+   *
+   * Gövde ham bayt gelmişse (ikili okuma) önce JSON olarak çözülür.
+   * `errors` sunucunun gönderdiği gibi aktarılır.
+   */
+  static fromBody(body: unknown, status: number, fallback: string): SubmitError {
+    const data = parseErrorBody(body)
+    const nested = data['error']
+    const bag = nested && typeof nested === 'object' ? (nested as Record<string, unknown>) : {}
+
+    return new SubmitError(
+      asText(data['message']) ?? asText(bag['message']) ?? fallback,
+      status,
+      data['errors'] as Record<string, string[]> | undefined,
+      asText(bag['code']),
+      data['data'] ?? undefined
+    )
+  }
+}
+
+const asText = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined
+
+function parseErrorBody(body: unknown): Record<string, unknown> {
+  let value = body
+
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    try {
+      value = JSON.parse(new TextDecoder().decode(value as ArrayBuffer | ArrayBufferView))
+    } catch {
+      return {}
+    }
+  }
+
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
 }

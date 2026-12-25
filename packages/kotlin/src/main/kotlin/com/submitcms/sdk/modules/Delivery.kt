@@ -149,6 +149,80 @@ class Delivery(private val client: SubmitClient) {
     suspend fun book(typeCode: String, slug: String, payload: Map<String, Any?>): JsonObject =
         client.post("/api/public/reservations/${esc(typeCode)}/${esc(slug)}", payload)
 
+    // ── Canlı görüşme (ziyaretçi tarafı) ─────────────────────────────────────
+    //
+    // Oturum GEREKMEZ, yalnız site token'ı; sitede `meet` modülü açık olmalıdır.
+    // Masa tarafı (aramayı açan kişi) `sdk.meet` altındadır.
+    //
+    // Cevaplar `Locale` başlığındaki dilde döner (`setLocale`). Ziyaretçiyi
+    // kayıtlarda ayırt etmek isterseniz `setGuestId` verin; zorunlu değildir.
+    //
+    // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
+    // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
+    // Retler SubmitApiException fırlatır; `code` alanı `MEET_*` kodunu verir.
+
+    /** Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular. */
+    suspend fun meetInfo(): JsonObject = client.get("/api/public/meet")
+
+    /**
+     * Soruya karşılık gelen hazır cevap. Cevap üretilmez: panelde girilenlerden
+     * biri seçilir, eşleşme yoksa "bilmiyorum" cevabı döner. Sitede hiç cevap
+     * tanımlı değilse 404 `MEET_NO_ANSWERS`.
+     *
+     * [question] en çok 300 karakter. Dakikada en çok 30 soru.
+     */
+    suspend fun meetAsk(question: String): JsonObject =
+        client.post("/api/public/meet/ask", mapOf("question" to question))
+
+    /**
+     * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
+     * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten null gelir.
+     *
+     * [url]: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve
+     * adresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK
+     * adresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
+     */
+    suspend fun meetAnswerAudio(id: Int, url: String? = null): ByteArray =
+        client.bytes("/api/public/meet/answers/$id/audio", mapOf("v" to Meet.audioVersion(url)))
+
+    /**
+     * Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`
+     * bir daha gösterilmez. Masa boşsa 409 `MEET_DESK_AWAY`, hat doluysa
+     * `MEET_BUSY`. 10 dakikada en çok 6 arama.
+     */
+    suspend fun meetStartCall(): JsonObject = client.post("/api/public/meet/calls")
+
+    /**
+     * Aramanın durumu (`status`, `reason`) ve ziyaretçiye gelen sinyaller.
+     *
+     * Websocket yoktur: kısa aralıklarla yinelenir (1-2 saniye; arama başına
+     * dakikada en çok 180 okuma). Her okuma "buradayım" sayılır; çalarken
+     * yaklaşık 10, görüşmede 15 saniye okuma gelmezse arama biter.
+     *
+     * [after]: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.
+     * Anahtar yanlışsa 404 `MEET_NOT_FOUND`.
+     */
+    suspend fun meetCall(id: String, key: String, after: Int = 0): JsonObject =
+        client.get("/api/public/meet/calls/${esc(id)}", mapOf("after" to after), mapOf(Meet.KEY_HEADER to key))
+
+    /**
+     * Masaya sinyal bırakır (WebRTC teklifi, cevabı, ICE adayı). Yalnız açılmış
+     * ya da görüşmedeki aramada; değilse 409 `MEET_CALL_STATE`.
+     *
+     * [data] JSON nesnesi olarak gider, gövde en çok 16 KB. Yanıttaki `id`
+     * sinyalin sıra numarasıdır.
+     */
+    suspend fun meetSignal(id: String, key: String, type: String, data: Map<String, Any?>): JsonObject =
+        client.post(
+            "/api/public/meet/calls/${esc(id)}/signals",
+            mapOf("type" to type, "data" to data),
+            mapOf(Meet.KEY_HEADER to key),
+        )
+
+    /** Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır. */
+    suspend fun meetHangup(id: String, key: String): JsonObject =
+        client.post("/api/public/meet/calls/${esc(id)}/hangup", emptyMap(), mapOf(Meet.KEY_HEADER to key))
+
     /** Sitemap adresi. XML olduğu için ayrıştırılmaz. */
     fun sitemapUrl(envToken: String): String =
         "${client.baseUrl}/api/public/sitemap.xml?env=${esc(envToken)}"

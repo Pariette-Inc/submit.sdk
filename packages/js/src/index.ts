@@ -6,6 +6,7 @@ export type {
   BatchConfig,
   BatchItem,
   BatchItemResult,
+  RequestOptions,
   SubmitEvent,
   SubmitEventPayload,
 } from './client'
@@ -57,6 +58,34 @@ export type {
   ReservationCalendarDay,
   ReservationCheckResult,
 } from './modules/reservations'
+
+export { MeetModule, MEET_KEY_HEADER, meetAudioVersion } from './modules/meet'
+export type {
+  MeetErrorCode,
+  MeetCallStatus,
+  MeetCallReason,
+  MeetAnswerKind,
+  MeetAudioStatus,
+  MeetAudio,
+  MeetAnswer,
+  MeetInfo,
+  MeetIceServer,
+  MeetCallCreated,
+  MeetCallState,
+  MeetCallRead,
+  MeetCallAccepted,
+  MeetCallLive,
+  MeetSignalReceipt,
+  MeetSignalData,
+  MeetSignal,
+  MeetDeskCall,
+  MeetDeskState,
+  MeetCallLog,
+  MeetQuestionLog,
+  MeetConsoleAnswer,
+  MeetAnswerInput,
+  MeetLogParams,
+} from './modules/meet'
 
 export { TicketModule } from './modules/tickets'
 export type {

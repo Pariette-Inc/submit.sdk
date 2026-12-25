@@ -155,18 +155,26 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
         headers["Locale"] = locale
     }
 
-    /** Misafir sepeti kimliği. */
+    /** Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder. */
     fun setGuestId(guestId: String?) {
         if (guestId == null) headers.remove("X-Guest-Id") else headers["X-Guest-Id"] = guestId
     }
 
     // ── Fiiller ──────────────────────────────────────────────────────────────
 
-    suspend fun get(path: String, query: Map<String, Any?> = emptyMap()): JsonObject =
-        send(path, "GET", query, null)
+    /** [headers]: yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`). */
+    suspend fun get(
+        path: String,
+        query: Map<String, Any?> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): JsonObject = send(path, "GET", query, null, headers)
 
-    suspend fun post(path: String, body: Map<String, Any?> = emptyMap()): JsonObject =
-        send(path, "POST", emptyMap(), body)
+    /** [headers]: yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`). */
+    suspend fun post(
+        path: String,
+        body: Map<String, Any?> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): JsonObject = send(path, "POST", emptyMap(), body, headers)
 
     suspend fun put(path: String, body: Map<String, Any?> = emptyMap()): JsonObject =
         send(path, "PUT", emptyMap(), body)
@@ -176,6 +184,13 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
     /** JSON zarfına sarılmayan uçlar için ham gövde (`llms.txt` gibi). */
     suspend fun raw(path: String, query: Map<String, Any?> = emptyMap()): String =
         perform(buildRequest(path, "GET", query, null))
+
+    /** İkili gövde (ses dosyası gibi): JSON zarfı yok, baytlar olduğu gibi döner. */
+    suspend fun bytes(
+        path: String,
+        query: Map<String, Any?> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): ByteArray = performBytes(buildRequest(path, "GET", query, null, headers))
 
     /** Çok parçalı dosya yükleme. */
     suspend fun upload(
@@ -211,9 +226,15 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
         method: String,
         query: Map<String, Any?>,
         body: Map<String, Any?>?,
-    ): JsonObject = json.parseToJsonElement(perform(buildRequest(path, method, query, body))).jsonObject
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): JsonObject =
+        json.parseToJsonElement(perform(buildRequest(path, method, query, body, extraHeaders))).jsonObject
 
-    private fun requestBuilder(path: String, query: Map<String, Any?>): Request.Builder {
+    private fun requestBuilder(
+        path: String,
+        query: Map<String, Any?>,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): Request.Builder {
         val url: HttpUrl =
             (baseUrl + "/" + path.trimStart('/'))
                 .toHttpUrl()
@@ -223,6 +244,8 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
 
         val builder = Request.Builder().url(url)
         headers.forEach { (key, value) -> builder.header(key, value) }
+        // İsteğe özel başlıklar ortak başlıkların üstüne yazılır.
+        extraHeaders.forEach { (key, value) -> builder.header(key, value) }
         authToken?.let { builder.header("Authorization", "Bearer $it") }
         return builder
     }
@@ -232,16 +255,21 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
         method: String,
         query: Map<String, Any?>,
         body: Map<String, Any?>?,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Request {
         val payload: RequestBody? =
             body?.let { toJsonElement(it).toString().toRequestBody("application/json".toMediaType()) }
 
-        return requestBuilder(path, query)
+        return requestBuilder(path, query, extraHeaders)
             .method(method, payload ?: if (method in setOf("POST", "PUT", "PATCH")) EMPTY_BODY else null)
             .build()
     }
 
+    // Gövde UTF-8 metindir; baştaki BOM (varsa) JSON ayrıştırıcıya gitmez.
     private suspend fun perform(request: Request): String =
+        String(performBytes(request), Charsets.UTF_8).removePrefix("\uFEFF")
+
+    private suspend fun performBytes(request: Request): ByteArray =
         withContext(Dispatchers.IO) {
             var attempt = 0
             var rateLimitAttempts = 0
@@ -255,7 +283,7 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
                     try {
                         http.newCall(request).execute().use { response ->
                             val status = response.code
-                            val text = response.body?.string().orEmpty()
+                            val bytes = response.body?.bytes() ?: ByteArray(0)
 
                             when {
                                 // 429: sunucunun verdiği süre beklenir, tahmin yürütülmez.
@@ -269,8 +297,8 @@ class SubmitClient(private val config: SubmitConfig, http: OkHttpClient? = null)
                                     waitMillis = backoff(attempt)
                                     null
                                 }
-                                status >= 400 -> throw errorFor(status, text)
-                                else -> text
+                                status >= 400 -> throw errorFor(status, String(bytes, Charsets.UTF_8))
+                                else -> bytes
                             }
                         }
                     } catch (e: IOException) {

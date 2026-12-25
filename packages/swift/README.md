@@ -85,6 +85,66 @@ let result = try await sdk.delivery.batch([
 ])
 ```
 
+## Canlı görüşme
+
+Ziyaretçi sitede hazır sorular sorar ve site sahibini görüntülü arar; sahip aramayı paneldeki
+masadan açar. API cevapları, kayıtları ve WebRTC sinyalini taşır; ses ve görüntü iki tarayıcı
+arasında gider. Websocket yoktur: iki taraf 1-2 saniyede bir sorar. Sitede `meet` modülü açık olmalıdır.
+
+**Ziyaretçi** (yalnız site token'ı) `sdk.delivery` altındadır. Arama, başlatılırken bir kez
+verilen anahtarla (`key`) yönetilir; sonraki çağrılara siz verirsiniz, SDK `X-Meet-Key` başlığıyla gönderir.
+
+```swift
+await sdk.setGuestId(guestId)                                  // isteğe bağlı: kayıtlarda ziyaretçiyi ayırt eder
+
+let info = try await sdk.delivery.meetInfo()                   // available, locale, greeting, questions
+let answer = try await sdk.delivery.meetAsk("Fiyatlar nedir?")
+// Cevapta `audio` null değilse: audioUrl = audio.url
+let audio: Data = try await sdk.delivery.meetAnswerAudio(answerId, url: audioUrl)   // ham bayt (audio.mime)
+
+let call = try await sdk.delivery.meetStartCall()              // id, key, status, ring_timeout, ice_servers
+let state = try await sdk.delivery.meetCall(id, key: key, after: after)   // status, reason, signals
+// Sinyal ancak masa aramayı açınca (status "accepted") gönderilir; çalarken 409 MEET_CALL_STATE döner.
+try await sdk.delivery.meetSignal(id, key: key, type: "offer", data: ["type": "offer", "sdp": sdp])
+try await sdk.delivery.meetHangup(id, key: key)
+```
+
+**Masa** (oturum + site üyeliği) `sdk.meet` altındadır. Aynı anda bir kişi oturur; `desk()` çağrısı
+kesilirse masa kendiliğinden boşalır.
+
+```swift
+try await sdk.meet.sit()
+let desk = try await sdk.meet.desk(after: after)               // seated, seated_by, mine, call
+let accepted = try await sdk.meet.accept(callId)               // data.ice_servers
+try await sdk.meet.signal(callId, type: "answer", data: ["type": "answer", "sdp": sdp])
+try await sdk.meet.live(callId)                                // görüntü bağlandı
+try await sdk.meet.hangup(callId)                              // ya da decline(callId)
+try await sdk.meet.leave()
+
+try await sdk.meet.saveAnswers(locale: "tr", answers: [        // dilin cevap takımını değiştirir
+    ["slug": "merhaba", "kind": "greeting", "text": "Merhaba, nasıl yardımcı olabilirim?"],
+])
+let answers = try await sdk.meet.answers(locale: "tr")
+let calls = try await sdk.meet.calls()
+let questions = try await sdk.meet.questions()
+```
+
+Sinyalin `data` alanı JSON nesnesi olarak gider. Retlerde `SubmitError.api` içindeki `code` makine kodudur:
+
+```swift
+do {
+    _ = try await sdk.delivery.meetStartCall()
+} catch SubmitError.api(_, let code, _) where code == "MEET_DESK_AWAY" {
+    // masada kimse yok
+}
+```
+
+Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `MEET_DESK_TAKEN`,
+`MEET_NOT_SEATED`, `MEET_CALL_STATE` 409 · `MEET_NOT_FOUND`, `MEET_NO_ANSWERS`,
+`MEET_AUDIO_NOT_READY` 404 · `MEET_SIGNAL_LIMIT` 429 · `MEET_TRY_AGAIN` 503.
+
+`MEET_SIGNAL_LIMIT` 429 olduğu için `SubmitError.rateLimited` olarak gelir.
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

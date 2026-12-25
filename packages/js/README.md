@@ -85,6 +85,76 @@ const [footer, news] = await Promise.all([
 - Ayar: `batch: { wait: 5, max: 25 }` (varsayılan), `batch: false` kapatır. `signal` verilen istek tek başına gider.
 - Elle: `sdk.delivery.batch([{ id, path, query }])` → `{ id, status, body }[]`.
 
+## Canlı görüşme
+
+Ziyaretçi sitede hazır sorular sorar ve site sahibini görüntülü arar; sahip aramayı paneldeki
+masadan açar. API cevapları, kayıtları ve WebRTC sinyalini taşır; ses ve görüntü iki tarayıcı
+arasında gider. Websocket yoktur: iki taraf 1-2 saniyede bir sorar. Sitede `meet` modülü açık olmalıdır.
+
+**Ziyaretçi** (yalnız site token'ı) `sdk.delivery.meet` altındadır. Arama, başlatılırken bir kez
+verilen anahtarla (`key`) yönetilir; sonraki çağrılara siz verirsiniz, SDK `X-Meet-Key` başlığıyla gönderir.
+
+```ts
+sdk.setGuestId(guestId)                                   // isteğe bağlı: kayıtlarda ziyaretçiyi ayırt eder
+
+const { data: info } = await sdk.delivery.meet.info()     // { available, locale, greeting, questions }
+const { data: answer } = await sdk.delivery.meet.ask('Fiyatlar nedir?')
+if (answer.audio) {
+  const bytes = await sdk.delivery.meet.answerAudio(answer.id, answer.audio.url)   // ArrayBuffer (answer.audio.mime)
+}
+
+const { data: call } = await sdk.delivery.meet.startCall()       // { id, key, status, ring_timeout, ice_servers }
+
+let after = 0
+const { data } = await sdk.delivery.meet.call(call.id, call.key, { after })   // 1-2 saniyede bir
+for (const signal of data.signals) after = signal.id             // { id, type, data }
+// data.status: 'ringing' | 'accepted' | 'live' | 'ended'; bittiyse data.reason
+
+// Sinyal ancak masa aramayı açınca (status 'accepted') gönderilir; çalarken 409 MEET_CALL_STATE döner.
+await sdk.delivery.meet.signal(call.id, call.key, 'offer', { type: 'offer', sdp })
+
+await sdk.delivery.meet.hangup(call.id, call.key)
+```
+
+**Masa** (oturum + site üyeliği) `sdk.meet` altındadır. Aynı anda bir kişi oturur; `desk()` çağrısı
+kesilirse masa kendiliğinden boşalır.
+
+```ts
+await sdk.meet.sit()
+const { data: desk } = await sdk.meet.desk({ after })            // { seated, seated_by, mine, call }
+if (desk.call?.status === 'ringing') {
+  const { data } = await sdk.meet.accept(desk.call.id)           // data.ice_servers
+  await sdk.meet.signal(desk.call.id, 'answer', { type: 'answer', sdp })
+  await sdk.meet.live(desk.call.id)                              // görüntü bağlandı
+}
+await sdk.meet.hangup(callId)                                    // ya da decline(callId)
+await sdk.meet.leave()
+
+await sdk.meet.saveAnswers('tr', [                               // dilin cevap takımını değiştirir
+  { slug: 'merhaba', kind: 'greeting', text: 'Merhaba, nasıl yardımcı olabilirim?' },
+  { slug: 'fiyat', kind: 'answer', listed: true, question: 'Fiyatlar nedir?', keys: ['fiyat'], text: '…' },
+  { slug: 'bilmiyorum', kind: 'unknown', text: 'Bunu bilmiyorum.' },
+])
+await sdk.meet.answers({ locale: 'tr' })                         // ses durumu: audio_status
+await sdk.meet.calls({ per_page: 20 })                           // arama dökümü
+await sdk.meet.questions()                                       // sorulan sorular
+```
+
+Sinyalin `data` alanı JSON nesnesi ya da dizisi olmalıdır; düz metin 422 döner. Retlerde
+`SubmitError.errorCode` makine kodunu, `SubmitError.data` varsa durumu taşır:
+
+```ts
+try {
+  await sdk.delivery.meet.startCall()
+} catch (error) {
+  if (error instanceof SubmitError && error.errorCode === 'MEET_DESK_AWAY') showOffline()
+}
+```
+
+Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `MEET_DESK_TAKEN`,
+`MEET_NOT_SEATED`, `MEET_CALL_STATE` 409 · `MEET_NOT_FOUND`, `MEET_NO_ANSWERS`,
+`MEET_AUDIO_NOT_READY` 404 · `MEET_SIGNAL_LIMIT` 429 · `MEET_TRY_AGAIN` 503.
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

@@ -2,6 +2,16 @@ import { BaseModule } from './base'
 import type { ApiResponse } from '../types/common'
 import type { RecordListParams, SubmitRecord, PageMeta } from './records'
 import type { BatchItem, BatchItemResult } from '../client'
+import { MEET_KEY_HEADER, meetAudioVersion } from './meet'
+import type {
+  MeetAnswer,
+  MeetCallCreated,
+  MeetCallRead,
+  MeetCallState,
+  MeetInfo,
+  MeetSignalData,
+  MeetSignalReceipt,
+} from './meet'
 
 /**
  * Yeni ticket açarken gönderilen gövde (`submitTicket`).
@@ -353,6 +363,108 @@ export class DeliveryModule extends BaseModule {
         `/api/public/reservations/${encodeURIComponent(typeCode)}/${encodeURIComponent(slug)}`,
         payload
       ),
+  }
+
+  // ── Canlı görüşme (ziyaretçi tarafı) ──────────────────────────────────────
+
+  /**
+   * Sitenin canlı görüşme yüzü: hazır sorular ve site sahibini görüntülü arama.
+   * Oturum GEREKMEZ, yalnız site token'ı; sitede `meet` modülü açık olmalıdır.
+   * Masa tarafı (aramayı açan kişi) için `sdk.meet` kullanın.
+   *
+   * Cevaplar `Locale` başlığındaki dilde döner (`sdk.setLocale()`). Ziyaretçiyi
+   * kayıtlarda ayırt etmek isterseniz `sdk.setGuestId()` verin; zorunlu değildir.
+   *
+   * Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
+   * çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir. Anahtar
+   * yanlışsa yanıt 404 `MEET_NOT_FOUND` olur. Websocket yoktur: `call()` kısa
+   * aralıklarla yinelenir (1-2 saniye; arama başına dakikada en çok 180 okuma).
+   * Çalarken yaklaşık 10, görüşmede 15 saniye okuma gelmezse arama biter.
+   *
+   * Ses ve görüntü API'den geçmez; `signal()` yalnız WebRTC sinyalini taşır.
+   * Retler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.
+   *
+   * @example
+   *   const { data: info } = await sdk.delivery.meet.info()
+   *   if (!info.available) return
+   *
+   *   const { data: call } = await sdk.delivery.meet.startCall()
+   *   let after = 0
+   *   const timer = setInterval(async () => {
+   *     const { data } = await sdk.delivery.meet.call(call.id, call.key, { after })
+   *     for (const signal of data.signals) after = signal.id
+   *     if (data.status === 'ended') clearInterval(timer)
+   *   }, 1500)
+   */
+  readonly meet = {
+    /** Açılış: masa müsait mi, karşılama cevabı ve hazır sorular. */
+    info: (): Promise<ApiResponse<MeetInfo>> => this.client.get('/api/public/meet'),
+
+    /**
+     * Soruya karşılık gelen hazır cevap. Cevap üretilmez: panelde girilenlerden
+     * biri seçilir, eşleşme yoksa "bilmiyorum" cevabı döner. Sitede hiç cevap
+     * tanımlı değilse 404 `MEET_NO_ANSWERS`.
+     *
+     * `question` en çok 300 karakter. Dakikada en çok 30 soru.
+     */
+    ask: (question: string): Promise<ApiResponse<MeetAnswer>> =>
+      this.client.post('/api/public/meet/ask', { question }),
+
+    /**
+     * Cevabın sesi, ham bayt olarak (türü cevaptaki `audio.mime`). Ses henüz
+     * hazır değilse 404 `MEET_AUDIO_NOT_READY`; cevapta `audio` zaten `null` gelir.
+     *
+     * `url`: cevaptaki `audio.url`. Verin: yanıt uzun süre önbelleklenir ve
+     * adresteki sürüm (`v`) metin değişince eski sesin çalmasını önler. SDK
+     * adresten yalnız sürümü okur; istek yine SDK'nın kendi API adresine gider.
+     *
+     * @example
+     *   const bytes = await sdk.delivery.meet.answerAudio(answer.id, answer.audio.url)
+     *   const buffer = await audioContext.decodeAudioData(bytes)
+     */
+    answerAudio: (id: number, url?: string | null): Promise<ArrayBuffer> => {
+      const v = meetAudioVersion(url)
+      return this.client.bytes(`/api/public/meet/answers/${id}/audio`, v ? { v } : undefined)
+    },
+
+    /**
+     * Arama başlatır. Yanıttaki `id` ve `key` sonraki çağrılar içindir; `key`
+     * bir daha gösterilmez. Masa boşsa 409 `MEET_DESK_AWAY`, hat doluysa
+     * `MEET_BUSY`. 10 dakikada en çok 6 arama.
+     */
+    startCall: (): Promise<ApiResponse<MeetCallCreated>> => this.client.post('/api/public/meet/calls'),
+
+    /**
+     * Aramanın durumu ve ziyaretçiye gelen sinyaller. Her okuma "buradayım"
+     * sayılır. `after`: en son alınan sinyalin `id` değeri; yalnız sonrakiler döner.
+     */
+    call: (
+      id: string,
+      key: string,
+      params: { after?: number } = {}
+    ): Promise<ApiResponse<MeetCallRead>> =>
+      this.client.get(`/api/public/meet/calls/${encodeURIComponent(id)}`, params, undefined, {
+        headers: { [MEET_KEY_HEADER]: key },
+      }),
+
+    /**
+     * Masaya sinyal bırakır. Yalnız açılmış ya da görüşmedeki aramada; değilse
+     * 409 `MEET_CALL_STATE`. `data` JSON nesnesi ya da dizisi olmalı (düz metin
+     * 422 döner), gövde en çok 16 KB. Yanıttaki `id` sinyalin sıra numarasıdır.
+     *
+     * @example
+     *   await sdk.delivery.meet.signal(call.id, call.key, 'offer', { type: 'offer', sdp })
+     */
+    signal: (id: string, key: string, type: string, data: MeetSignalData): Promise<ApiResponse<MeetSignalReceipt>> =>
+      this.client.post(`/api/public/meet/calls/${encodeURIComponent(id)}/signals`, { type, data }, undefined, {
+        headers: { [MEET_KEY_HEADER]: key },
+      }),
+
+    /** Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır. */
+    hangup: (id: string, key: string): Promise<ApiResponse<MeetCallState>> =>
+      this.client.post(`/api/public/meet/calls/${encodeURIComponent(id)}/hangup`, undefined, undefined, {
+        headers: { [MEET_KEY_HEADER]: key },
+      }),
   }
 
   // ── SEO / yapay zekâ keşfi ────────────────────────────────────────────────

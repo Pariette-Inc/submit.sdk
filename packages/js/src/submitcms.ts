@@ -5,6 +5,7 @@ import { ContentTypeModule, CategoryModule, LocaleModule, SchemaModule } from '.
 import { MenuModule } from './modules/menus'
 import { TicketModule } from './modules/tickets'
 import { ReservationModule } from './modules/reservations'
+import { MeetModule } from './modules/meet'
 import { DeliveryModule } from './modules/delivery'
 import {
   CartModule,
@@ -49,6 +50,8 @@ import { AiModule, StorageModule, TrackingModule, SystemModule } from './modules
  * | Bayi paneli | `partner` | partner oturumu |
  * | Rezervasyon gelen kutusu | `reservations` | token + oturum + `reservations` modülü |
  * | Sitede müsaitlik / talep | `delivery.reservations` | site token'ı |
+ * | Canlı görüşme masası | `meet` | token + oturum + `meet` modülü |
+ * | Sitede soru sorma / arama | `delivery.meet` | site token'ı |
  */
 export class SubmitCms {
   /** Alt seviye HTTP istemcisi — başlık, event ve iptal denetimi için. */
@@ -96,6 +99,8 @@ export class SubmitCms {
   readonly tickets: TicketModule
   /** Rezervasyon yönetimi (panel tarafı; talep gönderimi `delivery.reservations`de). */
   readonly reservations: ReservationModule
+  /** Canlı görüşme masası (panel tarafı; ziyaretçi tarafı `delivery.meet`te). */
+  readonly meet: MeetModule
 
   /** Yapay zekâ kredileri ve görsel üretimi. */
   readonly ai: AiModule
@@ -132,6 +137,7 @@ export class SubmitCms {
 
     this.tickets = new TicketModule(this.client)
     this.reservations = new ReservationModule(this.client)
+    this.meet = new MeetModule(this.client)
 
     this.ai = new AiModule(this.client)
     this.storage = new StorageModule(this.client)
@@ -154,7 +160,7 @@ export class SubmitCms {
     this.client.setLocale(locale)
   }
 
-  /** Misafir sepeti kimliği. */
+  /** Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder. */
   setGuestId(guestId: string | null): void {
     this.client.setGuestId(guestId)
   }

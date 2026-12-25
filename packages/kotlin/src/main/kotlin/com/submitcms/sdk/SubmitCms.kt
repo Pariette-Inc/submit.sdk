@@ -10,6 +10,7 @@ import com.submitcms.sdk.modules.ContentTypes
 import com.submitcms.sdk.modules.CustomerOrders
 import com.submitcms.sdk.modules.Delivery
 import com.submitcms.sdk.modules.Locales
+import com.submitcms.sdk.modules.Meet
 import com.submitcms.sdk.modules.Menus
 import com.submitcms.sdk.modules.Orders
 import com.submitcms.sdk.modules.Partner
@@ -56,6 +57,8 @@ import com.submitcms.sdk.modules.Tracking
  * | Sipariş yönetimi | `orders` | token + oturum + `orders` modülü |
  * | Müşteri kendi sitesini yönetiyor | `platform` | token + oturum + üyelik |
  * | Bayi paneli | `partner` | partner oturumu |
+ * | Canlı görüşme masası | `meet` | token + oturum + `meet` modülü |
+ * | Uygulamada soru sorma / arama | `delivery` | site token'ı |
  */
 class SubmitCms(val client: SubmitClient) {
 
@@ -76,6 +79,9 @@ class SubmitCms(val client: SubmitClient) {
 
     /** Rezervasyon yönetimi (panel tarafı; talep gönderimi `delivery`de). */
     val reservations = Reservations(client)
+
+    /** Canlı görüşme masası (panel tarafı; ziyaretçi tarafı `delivery`de). */
+    val meet = Meet(client)
 
     val cart = Cart(client)
     val shopping = Shopping(client)
@@ -101,7 +107,7 @@ class SubmitCms(val client: SubmitClient) {
 
     fun setLocale(locale: String) = client.setLocale(locale)
 
-    /** Misafir sepeti kimliği. */
+    /** Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder. */
     fun setGuestId(guestId: String?) = client.setGuestId(guestId)
 
     /** Medya CDN kökü. */

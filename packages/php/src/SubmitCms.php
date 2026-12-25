@@ -14,6 +14,7 @@ use SubmitCms\Sdk\Modules\ContentTypes;
 use SubmitCms\Sdk\Modules\CustomerOrders;
 use SubmitCms\Sdk\Modules\Delivery;
 use SubmitCms\Sdk\Modules\Locales;
+use SubmitCms\Sdk\Modules\Meet;
 use SubmitCms\Sdk\Modules\Menus;
 use SubmitCms\Sdk\Modules\Orders;
 use SubmitCms\Sdk\Modules\Partner;
@@ -63,6 +64,8 @@ use SubmitCms\Sdk\Modules\Tracking;
  * | Bayi paneli                  | `partner`                        | partner oturumu                 |
  * | Rezervasyon gelen kutusu     | `reservations`                   | token + oturum + `reservations` |
  * | Sitede müsaitlik / talep     | `delivery`                       | site token'ı                    |
+ * | Canlı görüşme masası         | `meet`                           | token + oturum + `meet` modülü  |
+ * | Sitede soru sorma / arama    | `delivery`                       | site token'ı                    |
  */
 final class SubmitCms
 {
@@ -81,6 +84,8 @@ final class SubmitCms
     public readonly Tickets $tickets;
     /** Rezervasyon yönetimi (panel tarafı; talep gönderimi `delivery`de). */
     public readonly Reservations $reservations;
+    /** Canlı görüşme masası (panel tarafı; ziyaretçi tarafı `delivery`de). */
+    public readonly Meet $meet;
 
     public readonly Cart $cart;
     public readonly Shopping $shopping;
@@ -125,6 +130,7 @@ final class SubmitCms
         $this->menus = new Menus($this->client);
         $this->tickets = new Tickets($this->client);
         $this->reservations = new Reservations($this->client);
+        $this->meet = new Meet($this->client);
 
         $this->cart = new Cart($this->client);
         $this->shopping = new Shopping($this->client);
@@ -160,7 +166,7 @@ final class SubmitCms
         $this->client->setLocale($locale);
     }
 
-    /** Misafir sepeti kimliği. */
+    /** Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder. */
     public function setGuestId(?string $guestId): void
     {
         $this->client->setGuestId($guestId);

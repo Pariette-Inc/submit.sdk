@@ -137,7 +137,7 @@ final class Client
         $this->headers['Locale'] = $locale;
     }
 
-    /** Misafir sepeti kimliği. */
+    /** Misafir kimliği (`X-Guest-Id`): sepet ve canlı görüşme kayıtlarında ziyaretçiyi ayırt eder. */
     public function setGuestId(?string $guestId): void
     {
         if ($guestId === null) {
@@ -149,16 +149,22 @@ final class Client
         $this->headers['X-Guest-Id'] = $guestId;
     }
 
-    /** @param array<string,mixed> $query */
-    public function get(string $path, array $query = []): mixed
+    /**
+     * @param array<string,mixed> $query
+     * @param array<string,string> $headers yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`)
+     */
+    public function get(string $path, array $query = [], array $headers = []): mixed
     {
-        return $this->request('GET', $path, ['query' => $this->flattenQuery($query)]);
+        return $this->request('GET', $path, ['query' => $this->flattenQuery($query), 'headers' => $headers]);
     }
 
-    /** @param array<string,mixed> $body */
-    public function post(string $path, array $body = []): mixed
+    /**
+     * @param array<string,mixed> $body
+     * @param array<string,string> $headers yalnız bu istekle giden başlıklar (ör. `X-Meet-Key`)
+     */
+    public function post(string $path, array $body = [], array $headers = []): mixed
     {
-        return $this->request('POST', $path, ['json' => $body]);
+        return $this->request('POST', $path, ['json' => $body, 'headers' => $headers]);
     }
 
     /** @param array<string,mixed> $body */
@@ -206,10 +212,11 @@ final class Client
 
     /**
      * Ham yanıt gövdesi — JSON zarfına sarılmayan uçlar için (`llms.txt` gibi).
+     * Baytlar olduğu gibi döner; ikili gövde (ses dosyası) de böyle okunur.
      */
-    public function raw(string $path): string
+    public function raw(string $path, array $query = []): string
     {
-        $response = $this->send('GET', $path, []);
+        $response = $this->send('GET', $path, ['query' => $this->flattenQuery($query)]);
 
         return (string) $response->getBody();
     }
@@ -227,7 +234,8 @@ final class Client
     /** @param array<string,mixed> $options */
     private function send(string $method, string $path, array $options): ResponseInterface
     {
-        $headers = $this->headers;
+        // İsteğe özel başlıklar ortak başlıkların üstüne yazılır.
+        $headers = array_merge($this->headers, $options['headers'] ?? []);
 
         if ($this->authToken !== null) {
             $headers['Authorization'] = 'Bearer ' . $this->authToken;

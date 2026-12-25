@@ -320,13 +320,13 @@ function parseModule(file) {
       const params = parseParams(paramsA ?? paramsB ?? '')
 
       const tail = body.slice(member.index, members[memberIndex + 1]?.index ?? body.length)
-      const call = /this\.client\.(get|post|put|patch|delete|raw|upload)\s*[<(]/.exec(tail)
+      const call = /this\.client\.(get|post|put|patch|delete|raw|bytes|upload)\s*[<(]/.exec(tail)
       const pathMatch = /['"`](\/api\/[^'"`]*)['"`]/.exec(tail)
 
       if (!call || !pathMatch) return
 
-      // `raw` gövdeyi ham döndüren bir GET, `upload` çok parçalı bir POST.
-      const verb = { raw: 'get', upload: 'post' }[call[1]] ?? call[1]
+      // `raw` ve `bytes` gövdeyi ham döndüren bir GET, `upload` çok parçalı bir POST.
+      const verb = { raw: 'get', bytes: 'get', upload: 'post' }[call[1]] ?? call[1]
       const route = lookup(verb, pathMatch[1])
 
       methods.push({
@@ -394,7 +394,7 @@ function methodNamesByPath(pkgDir, ext, declRe, callRe, resolvePath) {
         const path = resolvePath(body, call)
         if (!path) return
 
-        const verb = { raw: 'get', upload: 'post' }[call.groups.verb] ?? call.groups.verb
+        const verb = { raw: 'get', bytes: 'get', upload: 'post' }[call.groups.verb] ?? call.groups.verb
         map.set(`${verb.toUpperCase()} ${normalize(path)}`, decl.name)
       })
     }
@@ -448,7 +448,7 @@ const PHP_NAMES = methodNamesByPath(
   'php',
   '.php',
   /function (?<name>\w+)\(/g,
-  /client->(?<verb>get|post|put|patch|delete|raw|upload)\(\s*'(?<path>\/api\/[^']*)'/,
+  /client->(?<verb>get|post|put|patch|delete|raw|bytes|upload)\(\s*'(?<path>\/api\/[^']*)'/,
   resolvePhpPath
 )
 
@@ -457,14 +457,14 @@ const SWIFT_NAMES = methodNamesByPath(
   'swift',
   '.swift',
   /func (?<name>\w+)\(/g,
-  /client\.(?<verb>get|post|put|patch|delete|raw|upload)\(\s*"(?<path>\/api\/[^"]*)"/,
+  /client\.(?<verb>get|post|put|patch|delete|raw|bytes|upload)\(\s*"(?<path>\/api\/[^"]*)"/,
   (_, call) => call.groups.path
 )
 const KOTLIN_NAMES = methodNamesByPath(
   'kotlin',
   '.kt',
   /fun (?<name>\w+)\(/g,
-  /client\.(?<verb>get|post|put|patch|delete|raw|upload)\(\s*"(?<path>\/api\/[^"]*)"/,
+  /client\.(?<verb>get|post|put|patch|delete|raw|bytes|upload)\(\s*"(?<path>\/api\/[^"]*)"/,
   (_, call) => call.groups.path
 )
 
