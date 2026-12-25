@@ -2,15 +2,26 @@ import { BaseModule } from './base'
 import type { ApiResponse } from '../types/common'
 import type { PageMeta } from './records'
 
-/** Aramanın anahtarını taşıyan başlık. Anahtar arama başlatılırken bir kez verilir. */
+/**
+ * Aramanın ya da randevunun anahtarını taşıyan başlık. Anahtar, arama
+ * başlatılırken ya da randevu alınırken bir kez verilir.
+ */
 export const MEET_KEY_HEADER = 'X-Meet-Key' as const
 
 /**
  * Canlı görüşme retlerinin makine kodu (`SubmitError.errorCode`).
  *
  * Metin dile göre değişir, kod değişmez. HTTP durumları: `*_NOT_FOUND`,
- * `NO_ANSWERS`, `AUDIO_NOT_READY` 404 · `SIGNAL_LIMIT` 429 · `TRY_AGAIN` 503 ·
+ * `NO_ANSWERS`, `AUDIO_NOT_READY` 404 · `SIGNAL_LIMIT` 429 · `TRY_AGAIN`,
+ * `BOOKING_UNAVAILABLE`, `GOOGLE_NOT_CONFIGURED`, `GOOGLE_REFUSED` 503 ·
  * diğerleri 409.
+ *
+ * Randevu kodları: `MEET_SLOT_TAKEN` seçilen saat artık boş değil ·
+ * `MEET_BOOKING_UNAVAILABLE` randevu şu anda alınamıyor (takvim bağlı değil ya
+ * da Google'a ulaşılamadı) · `MEET_BOOKING_STATE` randevu bu işleme izin veren
+ * durumda değil · `MEET_GOOGLE_NOT_CONFIGURED` sunucuda Google bağlantısı
+ * tanımlı değil · `MEET_GOOGLE_STATE` bağlanma isteği geçersiz ya da süresi
+ * dolmuş · `MEET_GOOGLE_REFUSED` Google bağlantıyı tamamlamadı.
  */
 export type MeetErrorCode =
   | 'MEET_DESK_AWAY'
@@ -23,6 +34,12 @@ export type MeetErrorCode =
   | 'MEET_AUDIO_NOT_READY'
   | 'MEET_SIGNAL_LIMIT'
   | 'MEET_TRY_AGAIN'
+  | 'MEET_SLOT_TAKEN'
+  | 'MEET_BOOKING_UNAVAILABLE'
+  | 'MEET_BOOKING_STATE'
+  | 'MEET_GOOGLE_NOT_CONFIGURED'
+  | 'MEET_GOOGLE_STATE'
+  | 'MEET_GOOGLE_REFUSED'
 
 /** Aramanın durumu: çalıyor → açıldı → görüşme → bitti. */
 export type MeetCallStatus = 'ringing' | 'accepted' | 'live' | 'ended'
@@ -65,6 +82,166 @@ export interface MeetInfo {
   locale: string
   greeting: MeetAnswer | null
   questions: Array<{ id: number; question: string }>
+  /** Takvimden randevu: açık mı, hangi saat diliminde, kaç dakikalık. */
+  booking: MeetBookingInfo
+}
+
+/**
+ * Sitede görünen randevu özeti. `enabled`: Google takvimi bağlı ve en az bir
+ * saat aralığı tanımlı. Boş saatler `delivery.meet.slots()` ile okunur.
+ */
+export interface MeetBookingInfo {
+  enabled: boolean
+  /** Site sahibinin saat dilimi (IANA, ör. `Europe/Istanbul`). */
+  timezone: string
+  /** Görüşme süresi, dakika. */
+  duration: number
+  /** En geç randevu bugünden kaç gün sonra alınabilir. */
+  horizon_days: number
+}
+
+/** Boş saat sorgusu. Günler site sahibinin saat dilimindedir (`YYYY-MM-DD`). */
+export interface MeetSlotsParams {
+  /** İlk gün. Verilmezse alınabilen en erken gün. */
+  from?: string
+  /** Son gün. Tek istekte en çok 31 gün döner. */
+  to?: string
+}
+
+/** Boş randevu saatleri. */
+export interface MeetSlots {
+  timezone: string
+  /** Görüşme süresi, dakika. */
+  duration: number
+  /** İstenen aralığın izin verilen pencereye sıkıştırılmış hâli; pencere boşsa `null`. */
+  from: string | null
+  to: string | null
+  /** Başlangıç anları, UTC ve artan sırada (`2026-12-28T06:00:00Z`). */
+  slots: string[]
+}
+
+/**
+ * Randevunun durumu. `pending` yazılıyor · `confirmed` onaylı · `cancelled`
+ * iptal · `failed` takvime yazılamadı (saat boşalır). Ziyaretçi yalnız
+ * `confirmed` ve `cancelled` görür.
+ */
+export type MeetBookingStatus = 'pending' | 'confirmed' | 'cancelled' | 'failed'
+
+/** Randevu isteği. */
+export interface MeetBookingInput {
+  /**
+   * Seçilen saat: `slots()` cevabındaki değerlerden biri. Saat dilimi belirtilmiş
+   * ISO-8601 olmalı (`…Z` ya da `…+03:00`); dilimsiz tarih 422 döner.
+   */
+  start: string
+  /** 2-120 karakter. */
+  name: string
+  /** Davet bu adrese gider. */
+  email: string
+  company?: string | null
+  /** En çok 2000 karakter. */
+  note?: string | null
+  /** Ziyaretçinin saat dilimi (IANA); yalnız bilgi içindir. */
+  timezone?: string | null
+}
+
+/** Alınan randevu. `key` yalnız burada görünür; saklayın. */
+export interface MeetBookingCreated {
+  id: string
+  key: string
+  /** UTC, ISO-8601. */
+  start: string
+  end: string
+  status: MeetBookingStatus
+  /**
+   * Ziyaretçinin görüşmeye katılacağı adres (anahtarı içerir). Site sahibi
+   * görüşme sayfasının adresini girmediyse `null`.
+   */
+  join_url: string | null
+}
+
+/** Ziyaretçinin gördüğü randevu. */
+export interface MeetBookingState {
+  id: string
+  /** UTC, ISO-8601. */
+  start: string
+  end: string
+  status: MeetBookingStatus
+  name: string
+}
+
+export type MeetWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+/** Saat aralığı: `['09:00', '12:00']` (başlangıç, bitiş; 24 saat biçimi). */
+export type MeetHourRange = [string, string]
+
+/** Haftalık saatler, site sahibinin saat diliminde. Boş gün boş listedir. */
+export type MeetWeeklyHours = Record<MeetWeekday, MeetHourRange[]>
+
+/** Randevu ayarları. */
+export interface MeetCalendarSettings {
+  /** IANA saat dilimi; haftalık saatler bu dilimde okunur. */
+  timezone: string
+  /** Görüşme süresi, dakika: 15-120, beşin katı. */
+  duration: number
+  /** Takvimdeki dolu aralığın iki yanına eklenen boşluk, dakika: 0-120. */
+  buffer: number
+  /** En erken randevu şimdiden kaç saat sonra: 0-168. */
+  notice_hours: number
+  /** En geç randevu bugünden kaç gün sonra: 1-180. */
+  horizon_days: number
+  /**
+   * Sitedeki görüşme sayfası; katılma adresi buradan üretilir. `{locale}`
+   * yer tutucusu ziyaretçinin diliyle doldurulur (`https://site.com/{locale}/meet`).
+   */
+  page_url: string | null
+  /** Site sahibinin masayı açtığı adres; takvim etkinliğinin açıklamasına yazılır. */
+  desk_url: string | null
+  hours: MeetWeeklyHours
+}
+
+/** Takvim bağlantısı ve randevu ayarları. */
+export interface MeetCalendar {
+  /** Google takvimi bağlı mı? */
+  connected: boolean
+  /** Bağlı Google hesabının adresi; bağlı değilse `null`. */
+  account: string | null
+  /** Sunucuda Google bağlantısı tanımlı mı? Değilse `connectGoogle()` 503 döner. */
+  configured: boolean
+  settings: MeetCalendarSettings
+}
+
+/**
+ * Kaydedilecek ayarlar. Gönderilmeyen alan olduğu gibi kalır. `hours`
+ * gönderilirse haftanın TAMAMI onunla değişir: yazılmayan gün boşalır.
+ */
+export type MeetCalendarInput = Partial<Omit<MeetCalendarSettings, 'hours'>> & {
+  hours?: Partial<MeetWeeklyHours>
+}
+
+/** Google izin ekranının adresi; tarayıcı buraya yollanır. */
+export interface MeetGoogleConsent {
+  url: string
+}
+
+/** Console'un gördüğü randevu. */
+export interface MeetBooking {
+  id: string
+  status: MeetBookingStatus
+  /** UTC, ISO-8601. */
+  start: string
+  end: string
+  name: string
+  email: string
+  company: string | null
+  note: string | null
+  /** Ziyaretçinin bildirdiği saat dilimi. */
+  timezone: string | null
+  locale: string | null
+  created_at: string
+  cancelled_at: string | null
+  /** İptal eden: `visitor` ziyaretçi, `desk` site sahibi. */
+  cancelled_by: 'visitor' | 'desk' | null
 }
 
 /** `RTCPeerConnection` yapılandırmasındaki `iceServers` girdisi. */
@@ -216,8 +393,18 @@ export interface MeetLogParams {
   per_page?: number
 }
 
+export interface MeetBookingListParams extends MeetLogParams {
+  status?: MeetBookingStatus
+  /**
+   * Tarih ya da an (`2026-12-28`, `2026-12-28T06:00:00Z`). Verilirse bu andan
+   * sonra başlayanlar yakından uzağa sıralanır; verilmezse bütün kayıt yeniden eskiye.
+   */
+  from?: string
+}
+
 /**
- * Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar ve cevaplar.
+ * Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar, cevaplar ve
+ * takvimden randevu ayarları.
  *
  * **Oturum ister**; kullanıcı sitenin üyesi ve `meet` modülü açık olmalıdır.
  * Ziyaretçi tarafı oturumsuzdur ve `sdk.delivery.meet` altındadır.
@@ -227,6 +414,11 @@ export interface MeetLogParams {
  * yineler (1-2 saniye). İstek kesilirse masa kendiliğinden boşalır ve site
  * "müsait değil" görünür. Ses ve görüntü API'den geçmez; `signal()` yalnız
  * WebRTC sinyalini (teklif, cevap, ICE adayı) taşır.
+ *
+ * Takvimden randevu: ziyaretçi sitede gün ve saat seçer, randevu site sahibinin
+ * Google takvimine yazılır ve daveti Google gönderir. Ayarlar `calendar()` /
+ * `updateCalendar()`, Google bağlantısı `connectGoogle()` → `exchangeGoogle()`,
+ * alınan randevular `bookings()` iledir.
  *
  * Retler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.
  *
@@ -341,5 +533,99 @@ export class MeetModule extends BaseModule {
   /** Bir cevabı yeniden seslendirme kuyruğuna bırakır. */
   speech(id: number): Promise<ApiResponse<MeetConsoleAnswer>> {
     return this.client.post(`/api/meet/answers/${id}/speech`)
+  }
+
+  // ── Takvimden randevu ─────────────────────────────────────────────────────
+
+  /**
+   * Takvim bağlantısı ve randevu ayarları. Hiç kaydedilmemişse başlangıç
+   * değerleri ve boş hafta döner; randevu o hâlde kapalıdır.
+   */
+  calendar(): Promise<ApiResponse<MeetCalendar>> {
+    return this.client.get('/api/meet/calendar')
+  }
+
+  /**
+   * Randevu ayarlarını kaydeder. Gönderilmeyen alan olduğu gibi kalır; `hours`
+   * gönderilirse haftanın tamamı onunla değişir.
+   *
+   * Saat kuralları: günler `mon`…`sun`; aralık `['HH:MM', 'HH:MM']`, bitiş
+   * başlangıçtan sonra ve en az bir görüşme kadar uzun; aynı günün aralıkları
+   * çakışmaz; günde en çok 6 aralık. Kurala uymayan gövde 422 döner.
+   *
+   * @example
+   *   await sdk.meet.updateCalendar({
+   *     timezone: 'Europe/Istanbul',
+   *     duration: 30,
+   *     page_url: 'https://site.com/{locale}/meet',
+   *     hours: { mon: [['09:00', '12:00'], ['13:00', '17:00']], tue: [['09:00', '17:00']] },
+   *   })
+   */
+  updateCalendar(settings: MeetCalendarInput): Promise<ApiResponse<MeetCalendar>> {
+    return this.client.put('/api/meet/calendar', settings)
+  }
+
+  /**
+   * Google'a bağlanmanın ilk adımı: izin ekranının adresini verir; tarayıcıyı
+   * oraya yollayın. Google izinden sonra tarayıcıyı `returnUrl` adresine
+   * döndürür ve sorguya `calendar` ekler: `granted` (`code` ve `state` ile),
+   * `denied` (izin verilmedi) ya da `expired` (istek geçersiz).
+   *
+   * `returnUrl` yalnız panelin kendi adresi olabilir; başka adres yok sayılır
+   * ve panelin görüşme sayfasına dönülür. Sunucuda Google bağlantısı tanımlı
+   * değilse 503 `MEET_GOOGLE_NOT_CONFIGURED` (bkz. `calendar().configured`).
+   *
+   * @example
+   *   const { data } = await sdk.meet.connectGoogle(location.href)
+   *   location.href = data.url
+   */
+  connectGoogle(returnUrl?: string): Promise<ApiResponse<MeetGoogleConsent>> {
+    return this.client.post('/api/meet/calendar/google', returnUrl ? { return_url: returnUrl } : undefined)
+  }
+
+  /**
+   * Google'a bağlanmanın son adımı: dönüş adresindeki `code` ve `state` ile
+   * bağlantıyı tamamlar. İzni başlatan kişinin oturumuyla ve aynı sitede
+   * çağrılmalıdır; `state` tek kullanımlıktır ve 10 dakika geçerlidir.
+   * Değilse 409 `MEET_GOOGLE_STATE`. Google kodu kabul etmezse ya da takvim
+   * yetkisi verilmediyse 503 `MEET_GOOGLE_REFUSED`.
+   *
+   * @example
+   *   const query = new URLSearchParams(location.search)
+   *   if (query.get('calendar') === 'granted') {
+   *     await sdk.meet.exchangeGoogle(query.get('code')!, query.get('state')!)
+   *   }
+   */
+  exchangeGoogle(code: string, state: string): Promise<ApiResponse<MeetCalendar>> {
+    return this.client.post('/api/meet/calendar/google/exchange', { code, state })
+  }
+
+  /**
+   * Google bağlantısını koparır; Google'daki izin de geri alınır. Randevu
+   * kapanır (`booking.enabled: false`); ayarlar ve alınmış randevular kalır.
+   */
+  disconnectGoogle(): Promise<ApiResponse<MeetCalendar>> {
+    return this.client.delete('/api/meet/calendar/google')
+  }
+
+  /**
+   * Alınan randevular. `from` verilirse o andan sonra başlayanlar yakından
+   * uzağa (yaklaşan randevular); verilmezse bütün kayıt, yeniden eskiye.
+   *
+   * @example
+   *   await sdk.meet.bookings({ status: 'confirmed', from: new Date().toISOString() })
+   */
+  bookings(params: MeetBookingListParams = {}): Promise<ApiResponse<MeetBooking[]> & { meta?: PageMeta }> {
+    return this.client.get('/api/meet/bookings', params)
+  }
+
+  /**
+   * Site sahibi randevuyu iptal eder; takvimdeki etkinlik silinir ve iptal
+   * postasını Google gönderir. Zaten iptalse aynı randevu döner. Onaylı
+   * olmayan randevuda 409 `MEET_BOOKING_STATE`; Google etkinliği silemezse 503
+   * `MEET_BOOKING_UNAVAILABLE` ve randevu onaylı kalır.
+   */
+  cancelBooking(id: string): Promise<ApiResponse<MeetBooking>> {
+    return this.client.post(`/api/meet/bookings/${encodeURIComponent(id)}/cancel`)
   }
 }

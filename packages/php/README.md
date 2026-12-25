@@ -154,6 +154,56 @@ Ret kodları: `MEET_DESK_AWAY` (masada kimse yok), `MEET_BUSY` (hat meşgul), `M
 `MEET_NOT_SEATED`, `MEET_CALL_STATE` 409 · `MEET_NOT_FOUND`, `MEET_NO_ANSWERS`,
 `MEET_AUDIO_NOT_READY` 404 · `MEET_SIGNAL_LIMIT` 429 · `MEET_TRY_AGAIN` 503.
 
+**Takvimden randevu.** Ziyaretçi sitede gün ve saat seçer; randevu site sahibinin Google takvimine yazılır ve daveti Google
+gönderir. Boş saatler: site sahibinin haftalık saatleri, eksi takvimdeki dolu aralıklar, eksi alınmış
+randevular. Randevu, alınırken bir kez verilen anahtarla (`key`) görülür ve iptal edilir.
+
+```php
+$info = $sdk->delivery->meetInfo()['data'];
+if ($info['booking']['enabled']) {                            // enabled, timezone, duration, horizon_days
+    $free = $sdk->delivery->meetSlots('2026-12-28', '2027-01-03')['data'];
+    // $free['slots']: ['2026-12-28T06:00:00Z', …] UTC; günler site sahibinin saat diliminde, en çok 31 gün
+
+    $booking = $sdk->delivery->meetBook([                     // id, key, start, end, status, join_url
+        'start' => $free['slots'][0],
+        'name' => 'Deniz Kaya',
+        'email' => 'deniz@example.com',
+        'note' => 'Fiyatlar hakkında',                        // isteğe bağlı: company, note, timezone
+    ])['data'];
+
+    $sdk->delivery->meetBooking($booking['id'], $booking['key']);         // id, start, end, status, name
+    $sdk->delivery->meetCancelBooking($booking['id'], $booking['key']);
+}
+```
+
+Seçilen saat o arada dolduysa `meetBook()` 409 `MEET_SLOT_TAKEN` döner; `meetSlots()` ile listeyi tazeleyin.
+
+**Ayarlar ve Google bağlantısı** (oturum + site üyeliği) `$sdk->meet` altındadır. Bağlanma iki çağrıdır:
+`connectGoogle()` izin ekranının adresini verir; Google tarayıcıyı panele `calendar=granted`, `code`
+ve `state` ile döndürür; `exchangeGoogle()` bağlantıyı tamamlar.
+
+```php
+$calendar = $sdk->meet->calendar();                           // connected, account, configured, settings
+$sdk->meet->updateCalendar([                                  // gönderilmeyen alan olduğu gibi kalır
+    'timezone' => 'Europe/Istanbul',
+    'duration' => 30,                                         // dakika; ayrıca buffer, notice_hours, horizon_days
+    'page_url' => 'https://site.com/{locale}/meet',           // katılma adresi buradan üretilir
+    'hours' => ['mon' => [['09:00', '12:00'], ['13:00', '17:00']], 'tue' => [['09:00', '17:00']]],   // haftanın tamamını değiştirir
+]);
+
+$url = $sdk->meet->connectGoogle($returnUrl)['data']['url'];  // tarayıcıyı buraya yollayın
+// Dönüşte: ?calendar=granted&code=…&state=…  (izin verilmediyse denied, istek geçersizse expired)
+$sdk->meet->exchangeGoogle($code, $state);
+$sdk->meet->disconnectGoogle();
+
+$sdk->meet->bookings(['status' => 'confirmed', 'from' => gmdate('c')]);   // yaklaşan randevular
+$sdk->meet->cancelBooking($bookingId);                        // site sahibi iptal eder
+```
+
+Randevu ret kodları: `MEET_SLOT_TAKEN` (seçilen saat artık boş değil), `MEET_BOOKING_STATE`,
+`MEET_GOOGLE_STATE` (bağlanma isteği geçersiz ya da süresi dolmuş) 409 · `MEET_BOOKING_UNAVAILABLE`
+(takvim bağlı değil ya da Google'a ulaşılamadı), `MEET_GOOGLE_NOT_CONFIGURED`, `MEET_GOOGLE_REFUSED` 503.
+
 ## Neler dahil değil
 
 SDK yalnızca **canlı** uçları çağırır. submit.api'deki 507 endpoint'in 201'i

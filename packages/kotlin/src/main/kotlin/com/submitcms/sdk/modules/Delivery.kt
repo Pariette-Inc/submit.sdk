@@ -160,8 +160,15 @@ class Delivery(private val client: SubmitClient) {
     // Arama, başlatılırken BİR KEZ verilen anahtarla (`key`) yönetilir: sonraki
     // çağrılara siz verirsiniz, SDK onu `X-Meet-Key` başlığıyla gönderir.
     // Retler SubmitApiException fırlatır; `code` alanı `MEET_*` kodunu verir.
+    //
+    // Takvimden randevu: `meetInfo` cevabında `booking.enabled` açıksa ziyaretçi
+    // `meetSlots` ile boş saatleri görür ve `meetBook` ile birini alır.
+    // Randevu da alınırken BİR KEZ verilen anahtarla görülür ve iptal edilir.
 
-    /** Açılış: masa müsait mi (`available`), karşılama cevabı ve hazır sorular. */
+    /**
+     * Açılış: masa müsait mi (`available`), karşılama cevabı, hazır sorular ve
+     * randevu özeti (`booking`: `enabled`, `timezone`, `duration`, `horizon_days`).
+     */
     suspend fun meetInfo(): JsonObject = client.get("/api/public/meet")
 
     /**
@@ -222,6 +229,61 @@ class Delivery(private val client: SubmitClient) {
     /** Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır. */
     suspend fun meetHangup(id: String, key: String): JsonObject =
         client.post("/api/public/meet/calls/${esc(id)}/hangup", emptyMap(), mapOf(Meet.KEY_HEADER to key))
+
+    /**
+     * Boş randevu saatleri: `slots` UTC ve artan sıradadır (`2026-12-28T06:00:00Z`).
+     * [from] ve [to] site sahibinin saat dilimindeki günlerdir (`YYYY-MM-DD`);
+     * tek istekte en çok 31 gün. Verilmezse alınabilen en erken günden başlar.
+     * Yanıttaki `from` ve `to` gerçekten taranan aralıktır; pencere boşsa ikisi
+     * de null, `slots` boştur. Yanıt ayrıca `timezone` ve `duration` taşır.
+     *
+     * Randevu kapalıysa (takvim bağlı değil ya da saat tanımlı değil) ya da
+     * Google'a ulaşılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`: doğrulanmamış saat
+     * sunulmaz. Dakikada en çok 60 sorgu.
+     */
+    suspend fun meetSlots(from: String? = null, to: String? = null): JsonObject =
+        client.get("/api/public/meet/slots", mapOf("from" to from, "to" to to))
+
+    /**
+     * Seçilen saate randevu alır. Randevu site sahibinin takvimine yazılır;
+     * daveti ziyaretçinin e-postasına Google gönderir. Yanıt: `id`, `key`,
+     * `start`, `end`, `status`, `join_url` (katılma adresi; site sahibi görüşme
+     * sayfasını girmediyse null). `key` bir daha gösterilmez; saklayın.
+     *
+     * Alanlar: `start` ([meetSlots] cevabındaki değerlerden biri; saat dilimi
+     * belirtilmiş ISO-8601, `…Z` ya da `…+03:00`), `name` (2-120 karakter),
+     * `email`; isteğe bağlı `company`, `note` (en çok 2000 karakter),
+     * `timezone` (ziyaretçinin saat dilimi, yalnız bilgi içindir).
+     *
+     * Saat artık boş değilse (ya da hiç sunulmadıysa) 409 `MEET_SLOT_TAKEN`;
+     * takvime yazılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`. 10 dakikada en çok
+     * 5, günde en çok 20 randevu.
+     *
+     * ```kotlin
+     * val booking = sdk.delivery.meetBook(mapOf(
+     *     "start" to "2026-12-28T06:00:00Z",
+     *     "name" to "Deniz Kaya",
+     *     "email" to "deniz@example.com",
+     * ))
+     * ```
+     */
+    suspend fun meetBook(input: Map<String, Any?>): JsonObject =
+        client.post("/api/public/meet/bookings", input)
+
+    /**
+     * Randevunun durumu: `id`, `start`, `end`, `status`, `name`. Anahtar yanlışsa
+     * 404 `MEET_NOT_FOUND`.
+     */
+    suspend fun meetBooking(id: String, key: String): JsonObject =
+        client.get("/api/public/meet/bookings/${esc(id)}", emptyMap(), mapOf(Meet.KEY_HEADER to key))
+
+    /**
+     * Ziyaretçi randevuyu iptal eder; takvimdeki etkinlik silinir. Zaten iptalse
+     * aynı durum döner. Google etkinliği silemezse 503 `MEET_BOOKING_UNAVAILABLE`
+     * ve randevu onaylı kalır.
+     */
+    suspend fun meetCancelBooking(id: String, key: String): JsonObject =
+        client.post("/api/public/meet/bookings/${esc(id)}/cancel", emptyMap(), mapOf(Meet.KEY_HEADER to key))
 
     /** Sitemap adresi. XML olduğu için ayrıştırılmaz. */
     fun sitemapUrl(envToken: String): String =

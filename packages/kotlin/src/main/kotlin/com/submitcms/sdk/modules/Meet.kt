@@ -4,18 +4,26 @@ import com.submitcms.sdk.SubmitClient
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar ve cevaplar.
+ * Canlı görüşme masası (panel tarafı): aramaları açmak, kayıtlar, cevaplar ve
+ * takvimden randevu ayarları.
  *
  * **Oturum ister**; kullanıcı sitenin üyesi ve `meet` modülü açık olmalıdır.
  * Ziyaretçi tarafı oturumsuzdur ve [Delivery] altındadır: [Delivery.meetInfo],
  * [Delivery.meetAsk], [Delivery.meetAnswerAudio], [Delivery.meetStartCall],
- * [Delivery.meetCall], [Delivery.meetSignal], [Delivery.meetHangup].
+ * [Delivery.meetCall], [Delivery.meetSignal], [Delivery.meetHangup],
+ * [Delivery.meetSlots], [Delivery.meetBook], [Delivery.meetBooking],
+ * [Delivery.meetCancelBooking].
  *
  * Masa bir sandalyedir: aynı anda bir kişi oturur ve aramayı yalnız o açar.
  * Websocket yoktur; masadaki kişi [desk] çağrısını kısa aralıklarla yineler
  * (1-2 saniye). İstek kesilirse masa kendiliğinden boşalır ve site "müsait
  * değil" görünür. Ses ve görüntü API'den geçmez; [signal] yalnız WebRTC
  * sinyalini (teklif, cevap, ICE adayı) taşır.
+ *
+ * Takvimden randevu: ziyaretçi sitede gün ve saat seçer, randevu site sahibinin
+ * Google takvimine yazılır ve daveti Google gönderir. Ayarlar [calendar] /
+ * [updateCalendar], Google bağlantısı [connectGoogle] → [exchangeGoogle],
+ * alınan randevular [bookings] iledir.
  *
  * Retler [com.submitcms.sdk.SubmitApiException] fırlatır; `code` makine
  * kodudur. Metin dile göre değişir, kod değişmez:
@@ -32,6 +40,12 @@ import kotlinx.serialization.json.JsonObject
  * | `MEET_AUDIO_NOT_READY` | 404 | cevabın sesi henüz hazır değil |
  * | `MEET_SIGNAL_LIMIT` | 429 | bu aramada çok fazla sinyal gönderildi (`SubmitRateLimitException` olarak gelir) |
  * | `MEET_TRY_AGAIN` | 503 | istek şu an işlenemedi, yeniden deneyin |
+ * | `MEET_SLOT_TAKEN` | 409 | seçilen randevu saati artık boş değil |
+ * | `MEET_BOOKING_UNAVAILABLE` | 503 | randevu şu anda alınamıyor: takvim bağlı değil ya da Google'a ulaşılamadı |
+ * | `MEET_BOOKING_STATE` | 409 | randevu bu işleme izin veren durumda değil (`payload.data` güncel durum) |
+ * | `MEET_GOOGLE_NOT_CONFIGURED` | 503 | sunucuda Google bağlantısı tanımlı değil |
+ * | `MEET_GOOGLE_STATE` | 409 | bağlanma isteği geçersiz, süresi dolmuş ya da başkasına ait |
+ * | `MEET_GOOGLE_REFUSED` | 503 | Google bağlantıyı tamamlamadı (kod geçersiz, takvim yetkisi verilmedi) |
  *
  * ```kotlin
  * sdk.meet.sit()
@@ -45,7 +59,10 @@ import kotlinx.serialization.json.JsonObject
 class Meet(private val client: SubmitClient) {
 
     companion object {
-        /** Aramanın anahtarını taşıyan başlık. Anahtar arama başlatılırken bir kez verilir. */
+        /**
+         * Aramanın ya da randevunun anahtarını taşıyan başlık. Anahtar, arama
+         * başlatılırken ya da randevu alınırken bir kez verilir.
+         */
         const val KEY_HEADER = "X-Meet-Key"
 
         private val AUDIO_VERSION = Regex("[?&]v=([A-Za-z0-9._~-]+)")
@@ -138,4 +155,90 @@ class Meet(private val client: SubmitClient) {
 
     /** Bir cevabı yeniden seslendirme kuyruğuna bırakır. */
     suspend fun speech(id: Int): JsonObject = client.post("/api/meet/answers/$id/speech")
+
+    // ── Takvimden randevu ────────────────────────────────────────────────────
+
+    /**
+     * Takvim bağlantısı ve randevu ayarları: `connected`, `account` (bağlı Google
+     * hesabı), `configured` (sunucuda Google bağlantısı tanımlı mı) ve `settings`
+     * (`timezone`, `duration`, `buffer`, `notice_hours`, `horizon_days`,
+     * `page_url`, `desk_url`, `hours`). Hiç kaydedilmemişse başlangıç değerleri
+     * ve boş hafta döner; randevu o hâlde kapalıdır.
+     */
+    suspend fun calendar(): JsonObject = client.get("/api/meet/calendar")
+
+    /**
+     * Randevu ayarlarını kaydeder. Gönderilmeyen alan olduğu gibi kalır; `hours`
+     * gönderilirse haftanın TAMAMI onunla değişir (yazılmayan gün boşalır).
+     *
+     * `duration` dakika (15-120, beşin katı) · `buffer` dolu aralığın iki yanına
+     * eklenen boşluk, dakika (0-120) · `notice_hours` en erken randevu şimdiden
+     * kaç saat sonra (0-168) · `horizon_days` en geç randevu bugünden kaç gün
+     * sonra (1-180) · `page_url` sitedeki görüşme sayfası, `{locale}` yer
+     * tutucusu ziyaretçinin diliyle doldurulur · `desk_url` site sahibinin masayı
+     * açtığı adres.
+     *
+     * Saat kuralları: günler `mon`…`sun`; aralık `["HH:MM", "HH:MM"]`, bitiş
+     * başlangıçtan sonra ve en az bir görüşme kadar uzun; aynı günün aralıkları
+     * çakışmaz; günde en çok 6 aralık. Kurala uymayan gövde 422 döner.
+     *
+     * ```kotlin
+     * sdk.meet.updateCalendar(mapOf(
+     *     "timezone" to "Europe/Istanbul",
+     *     "duration" to 30,
+     *     "page_url" to "https://site.com/{locale}/meet",
+     *     "hours" to mapOf("mon" to listOf(listOf("09:00", "12:00"), listOf("13:00", "17:00"))),
+     * ))
+     * ```
+     */
+    suspend fun updateCalendar(settings: Map<String, Any?>): JsonObject =
+        client.put("/api/meet/calendar", settings)
+
+    /**
+     * Google'a bağlanmanın ilk adımı: izin ekranının adresini verir (`data.url`);
+     * tarayıcıyı oraya yollayın. Google izinden sonra tarayıcıyı [returnUrl]
+     * adresine döndürür ve sorguya `calendar` ekler: `granted` (`code` ve
+     * `state` ile), `denied` (izin verilmedi) ya da `expired` (istek geçersiz).
+     *
+     * [returnUrl] yalnız panelin kendi adresi olabilir; başka adres yok sayılır
+     * ve panelin görüşme sayfasına dönülür. Sunucuda Google bağlantısı tanımlı
+     * değilse 503 `MEET_GOOGLE_NOT_CONFIGURED`.
+     */
+    suspend fun connectGoogle(returnUrl: String? = null): JsonObject =
+        client.post("/api/meet/calendar/google", if (returnUrl == null) emptyMap() else mapOf("return_url" to returnUrl))
+
+    /**
+     * Google'a bağlanmanın son adımı: dönüş adresindeki `code` ve `state` ile
+     * bağlantıyı tamamlar. İzni başlatan kişinin oturumuyla ve aynı sitede
+     * çağrılmalıdır; `state` tek kullanımlıktır ve 10 dakika geçerlidir.
+     * Değilse 409 `MEET_GOOGLE_STATE`. Google kodu kabul etmezse ya da takvim
+     * yetkisi verilmediyse 503 `MEET_GOOGLE_REFUSED`.
+     */
+    suspend fun exchangeGoogle(code: String, state: String): JsonObject =
+        client.post("/api/meet/calendar/google/exchange", mapOf("code" to code, "state" to state))
+
+    /**
+     * Google bağlantısını koparır; Google'daki izin de geri alınır. Randevu
+     * kapanır; ayarlar ve alınmış randevular kalır.
+     */
+    suspend fun disconnectGoogle(): JsonObject = client.delete("/api/meet/calendar/google")
+
+    /**
+     * Alınan randevular; `meta` sayfalama taşır. `from` verilirse o andan sonra
+     * başlayanlar yakından uzağa (yaklaşan randevular); verilmezse bütün kayıt,
+     * yeniden eskiye.
+     *
+     * Filtreler: `status` (pending, confirmed, cancelled, failed), `from` (tarih
+     * ya da an), `page`, `per_page` (en çok 100, varsayılan 20).
+     */
+    suspend fun bookings(params: Map<String, Any?> = emptyMap()): JsonObject =
+        client.get("/api/meet/bookings", params)
+
+    /**
+     * Site sahibi randevuyu iptal eder; takvimdeki etkinlik silinir ve iptal
+     * postasını Google gönderir. Zaten iptalse aynı randevu döner. Onaylı
+     * olmayan randevuda 409 `MEET_BOOKING_STATE`; Google etkinliği silemezse 503
+     * `MEET_BOOKING_UNAVAILABLE` ve randevu onaylı kalır.
+     */
+    suspend fun cancelBooking(id: String): JsonObject = client.post("/api/meet/bookings/${esc(id)}/cancel")
 }

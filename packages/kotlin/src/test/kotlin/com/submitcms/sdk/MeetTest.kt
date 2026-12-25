@@ -228,4 +228,121 @@ class MeetTest {
             body(seen[12]),
         )
     }
+
+    // ── Takvimden randevu ────────────────────────────────────────────────────
+
+    private val bookingId = "7a2d2d0f-0000-4000-8000-000000000002"
+    private val bookingKey = "test-booking-key"
+
+    @Test
+    fun `randevu cagrilari anahtari yalniz gereken yerde tasir`() = runBlocking {
+        replies["/api/public/meet/slots"] = {
+            json(200, """{"status":true,"data":{"timezone":"Europe/Istanbul","duration":30,"from":"2026-12-28","to":"2027-01-03","slots":["2026-12-28T06:00:00Z"]}}""")
+        }
+        replies["/api/public/meet/bookings"] = {
+            json(201, """{"status":true,"data":{"id":"$bookingId","key":"$bookingKey","start":"2026-12-28T06:00:00Z","end":"2026-12-28T06:30:00Z","status":"confirmed","join_url":null}}""")
+        }
+        sdk.setGuestId("guest-1")
+
+        sdk.delivery.meetSlots("2026-12-28", "2027-01-03")
+        sdk.delivery.meetSlots()
+        val booking = sdk.delivery.meetBook(
+            mapOf("start" to "2026-12-28T06:00:00Z", "name" to "Deniz Kaya", "email" to "deniz@example.com"),
+        )["data"]!!.jsonObject
+        val id = booking.getValue("id").jsonPrimitive.content
+        val key = booking.getValue("key").jsonPrimitive.content
+        sdk.delivery.meetBooking(id, key)
+        sdk.delivery.meetCancelBooking(id, key)
+
+        val seen = List(5) { server.takeRequest() }
+        assertEquals(
+            listOf(
+                "GET /api/public/meet/slots",
+                "GET /api/public/meet/slots",
+                "POST /api/public/meet/bookings",
+                "GET /api/public/meet/bookings/$bookingId",
+                "POST /api/public/meet/bookings/$bookingId/cancel",
+            ),
+            seen.map(::line),
+        )
+
+        assertEquals("2026-12-28", seen[0].requestUrl!!.queryParameter("from"))
+        assertEquals("2027-01-03", seen[0].requestUrl!!.queryParameter("to"))
+        assertNull(seen[1].requestUrl!!.query)
+        assertEquals("guest-1", seen[2].getHeader("X-Guest-Id"))
+        assertEquals("tr", seen[2].getHeader("Locale"))
+        assertEquals(
+            Json.parseToJsonElement("""{"start":"2026-12-28T06:00:00Z","name":"Deniz Kaya","email":"deniz@example.com"}"""),
+            body(seen[2]),
+        )
+
+        // Anahtar yalnız randevunun kendi çağrılarında gider.
+        assertNull(seen[0].getHeader(Meet.KEY_HEADER))
+        assertNull(seen[2].getHeader(Meet.KEY_HEADER))
+        assertEquals(bookingKey, seen[3].getHeader("X-Meet-Key"))
+        assertEquals(bookingKey, seen[4].getHeader("X-Meet-Key"))
+    }
+
+    @Test
+    fun `randevu retleri makine koduyla gelir`() = runBlocking {
+        replies["/api/public/meet/bookings"] = { refusal(409, "MEET_SLOT_TAKEN") }
+        replies["/api/meet/bookings/$bookingId/cancel"] = {
+            refusal(409, "MEET_BOOKING_STATE", """{"id":"$bookingId","status":"failed"}""")
+        }
+
+        val taken = assertFailsWith<SubmitApiException> {
+            sdk.delivery.meetBook(mapOf("start" to "2026-12-28T06:00:00Z", "name" to "Deniz", "email" to "deniz@example.com"))
+        }
+        assertEquals(409, taken.status)
+        assertEquals("MEET_SLOT_TAKEN", taken.code)
+
+        val state = assertFailsWith<SubmitApiException> { sdk.meet.cancelBooking(bookingId) }
+        assertEquals("MEET_BOOKING_STATE", state.code)
+        assertEquals("failed", state.payload!!.getValue("data").jsonObject.getValue("status").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `takvim cagrilari oturumla dogru yol ve fiille gider`() = runBlocking {
+        sdk.setAuthToken("jwt")
+
+        sdk.meet.calendar()
+        sdk.meet.updateCalendar(
+            mapOf("duration" to 45, "page_url" to null, "hours" to mapOf("mon" to listOf(listOf("09:00", "12:00")))),
+        )
+        sdk.meet.connectGoogle("https://panel.test/Console/Meet?tab=calendar")
+        sdk.meet.connectGoogle()
+        sdk.meet.exchangeGoogle("google-code", "opaque-state")
+        sdk.meet.disconnectGoogle()
+        sdk.meet.bookings(mapOf("status" to "confirmed", "per_page" to 50))
+        sdk.meet.cancelBooking(bookingId)
+
+        val seen = List(8) { server.takeRequest() }
+        assertEquals(
+            listOf(
+                "GET /api/meet/calendar",
+                "PUT /api/meet/calendar",
+                "POST /api/meet/calendar/google",
+                "POST /api/meet/calendar/google",
+                "POST /api/meet/calendar/google/exchange",
+                "DELETE /api/meet/calendar/google",
+                "GET /api/meet/bookings",
+                "POST /api/meet/bookings/$bookingId/cancel",
+            ),
+            seen.map(::line),
+        )
+        assertTrue(seen.all { it.getHeader("Authorization") == "Bearer jwt" })
+        assertTrue(seen.all { it.getHeader(Meet.KEY_HEADER) == null })
+        // `null` silmek demektir; gövdede kalmalı.
+        assertEquals(
+            Json.parseToJsonElement("""{"duration":45,"page_url":null,"hours":{"mon":[["09:00","12:00"]]}}"""),
+            body(seen[1]),
+        )
+        assertEquals(
+            Json.parseToJsonElement("""{"return_url":"https://panel.test/Console/Meet?tab=calendar"}"""),
+            body(seen[2]),
+        )
+        assertEquals(Json.parseToJsonElement("""{"code":"google-code","state":"opaque-state"}"""), body(seen[4]))
+        assertEquals("confirmed", seen[6].requestUrl!!.queryParameter("status"))
+        assertEquals("50", seen[6].requestUrl!!.queryParameter("per_page"))
+    }
 }

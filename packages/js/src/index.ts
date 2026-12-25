@@ -85,6 +85,22 @@ export type {
   MeetConsoleAnswer,
   MeetAnswerInput,
   MeetLogParams,
+  MeetBookingInfo,
+  MeetSlotsParams,
+  MeetSlots,
+  MeetBookingStatus,
+  MeetBookingInput,
+  MeetBookingCreated,
+  MeetBookingState,
+  MeetWeekday,
+  MeetHourRange,
+  MeetWeeklyHours,
+  MeetCalendarSettings,
+  MeetCalendar,
+  MeetCalendarInput,
+  MeetGoogleConsent,
+  MeetBooking,
+  MeetBookingListParams,
 } from './modules/meet'
 
 export { TicketModule } from './modules/tickets'

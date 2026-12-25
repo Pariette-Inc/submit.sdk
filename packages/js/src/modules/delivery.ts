@@ -5,12 +5,17 @@ import type { BatchItem, BatchItemResult } from '../client'
 import { MEET_KEY_HEADER, meetAudioVersion } from './meet'
 import type {
   MeetAnswer,
+  MeetBookingCreated,
+  MeetBookingInput,
+  MeetBookingState,
   MeetCallCreated,
   MeetCallRead,
   MeetCallState,
   MeetInfo,
   MeetSignalData,
   MeetSignalReceipt,
+  MeetSlots,
+  MeetSlotsParams,
 } from './meet'
 
 /**
@@ -384,6 +389,10 @@ export class DeliveryModule extends BaseModule {
    * Ses ve görüntü API'den geçmez; `signal()` yalnız WebRTC sinyalini taşır.
    * Retler `SubmitError` fırlatır; `errorCode` alanı `MeetErrorCode` değeridir.
    *
+   * Takvimden randevu: `info().booking.enabled` açıksa ziyaretçi `slots()` ile
+   * boş saatleri görür ve `book()` ile birini alır. Randevu da alınırken BİR KEZ
+   * verilen anahtarla görülür ve iptal edilir (`booking()`, `cancelBooking()`).
+   *
    * @example
    *   const { data: info } = await sdk.delivery.meet.info()
    *   if (!info.available) return
@@ -397,7 +406,7 @@ export class DeliveryModule extends BaseModule {
    *   }, 1500)
    */
   readonly meet = {
-    /** Açılış: masa müsait mi, karşılama cevabı ve hazır sorular. */
+    /** Açılış: masa müsait mi, karşılama cevabı, hazır sorular ve randevu özeti (`booking`). */
     info: (): Promise<ApiResponse<MeetInfo>> => this.client.get('/api/public/meet'),
 
     /**
@@ -463,6 +472,61 @@ export class DeliveryModule extends BaseModule {
     /** Ziyaretçi aramayı kapatır. Zaten bitmişse ilk neden kalır. */
     hangup: (id: string, key: string): Promise<ApiResponse<MeetCallState>> =>
       this.client.post(`/api/public/meet/calls/${encodeURIComponent(id)}/hangup`, undefined, undefined, {
+        headers: { [MEET_KEY_HEADER]: key },
+      }),
+
+    /**
+     * Boş randevu saatleri (UTC, artan sırada). `from` ve `to` site sahibinin
+     * saat dilimindeki günlerdir (`YYYY-MM-DD`); tek istekte en çok 31 gün.
+     * Verilmezse alınabilen en erken günden başlar. Yanıttaki `from` ve `to`
+     * gerçekten taranan aralıktır; pencere boşsa ikisi de `null`, `slots` boştur.
+     *
+     * Randevu kapalıysa (takvim bağlı değil ya da saat tanımlı değil) ya da
+     * Google'a ulaşılamadıysa 503 `MEET_BOOKING_UNAVAILABLE`: doğrulanmamış
+     * saat sunulmaz. Önce `info().booking.enabled` değerine bakın. Dakikada en
+     * çok 60 sorgu.
+     *
+     * @example
+     *   const { data } = await sdk.delivery.meet.slots({ from: '2026-12-28', to: '2027-01-03' })
+     *   // data.slots → ['2026-12-28T06:00:00Z', …]; ziyaretçiye kendi saat diliminde gösterin
+     */
+    slots: (params: MeetSlotsParams = {}): Promise<ApiResponse<MeetSlots>> =>
+      this.client.get('/api/public/meet/slots', params),
+
+    /**
+     * Seçilen saate randevu alır. Randevu site sahibinin takvimine yazılır;
+     * daveti ziyaretçinin e-postasına Google gönderir. Yanıttaki `id` ve `key`
+     * sonraki çağrılar içindir; `key` bir daha gösterilmez.
+     *
+     * Saat artık boş değilse (ya da hiç sunulmadıysa) 409 `MEET_SLOT_TAKEN`:
+     * `slots()` ile listeyi tazeleyin. Takvime yazılamadıysa 503
+     * `MEET_BOOKING_UNAVAILABLE`. 10 dakikada en çok 5, günde en çok 20 randevu.
+     *
+     * @example
+     *   const { data: booking } = await sdk.delivery.meet.book({
+     *     start: '2026-12-28T06:00:00Z',
+     *     name: 'Deniz Kaya',
+     *     email: 'deniz@example.com',
+     *     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+     *   })
+     *   // booking.id, booking.key → saklayın; booking.join_url → katılma adresi
+     */
+    book: (input: MeetBookingInput): Promise<ApiResponse<MeetBookingCreated>> =>
+      this.client.post('/api/public/meet/bookings', input),
+
+    /** Randevunun durumu. Anahtar yanlışsa 404 `MEET_NOT_FOUND`. */
+    booking: (id: string, key: string): Promise<ApiResponse<MeetBookingState>> =>
+      this.client.get(`/api/public/meet/bookings/${encodeURIComponent(id)}`, undefined, undefined, {
+        headers: { [MEET_KEY_HEADER]: key },
+      }),
+
+    /**
+     * Ziyaretçi randevuyu iptal eder; takvimdeki etkinlik silinir. Zaten
+     * iptalse aynı durum döner. Google etkinliği silemezse 503
+     * `MEET_BOOKING_UNAVAILABLE` ve randevu onaylı kalır.
+     */
+    cancelBooking: (id: string, key: string): Promise<ApiResponse<MeetBookingState>> =>
+      this.client.post(`/api/public/meet/bookings/${encodeURIComponent(id)}/cancel`, undefined, undefined, {
         headers: { [MEET_KEY_HEADER]: key },
       }),
   }
